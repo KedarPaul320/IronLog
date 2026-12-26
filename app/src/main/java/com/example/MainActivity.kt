@@ -83,6 +83,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.firebase.authStateFlow
+import com.example.data.firebase.getFirebaseAuthOrNull
+import com.example.data.firebase.getFirebaseStringOrNull
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.data.firebase.signOutUser
 import com.example.data.local.LocalRoomIronLogRepository
@@ -113,9 +115,8 @@ import com.example.ui.screens.WorkoutTabScreen
 import com.example.ui.theme.IronLogTheme
 import com.example.ui.theme.SetCompletedGreen
 import com.example.viewmodel.IronLogViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -237,8 +238,10 @@ private fun AppContent(
     onUpdateWorkoutPrefs: (WorkoutSettingsPrefs) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
 ) {
-    val auth = Firebase.auth
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val context = LocalContext.current
+    val auth = remember(context) { getFirebaseAuthOrNull(context) }
+    val authFlow = remember(auth) { auth?.authStateFlow() ?: flowOf(null) }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
     val user = currentUser
     val isSignedIn = user != null
     val sessionKey = user?.uid ?: LOCAL_USER_ID
@@ -335,7 +338,7 @@ private fun IronLogAppShell(
                     "APPLICATION_KEY missing from CreationExtras"
                 }
                 val dataSource = if (isSignedIn) {
-                    val databaseId = app.getString(R.string.firestore_database_id)
+                    val databaseId = getFirebaseStringOrNull(app, "firestore_database_id") ?: "(default)"
                     val db = FirebaseFirestore.getInstance(databaseId)
                     IronLogRepository(db)
                 } else {

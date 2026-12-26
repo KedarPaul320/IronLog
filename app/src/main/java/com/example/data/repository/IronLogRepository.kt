@@ -1,9 +1,9 @@
 package com.example.data.repository
 
 import android.content.Context
-import com.example.R
 import com.example.data.catalog.ExerciseCatalog
 import com.example.data.firebase.OperationType
+import com.example.data.firebase.getFirebaseStringOrNull
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.BodyMeasurement
 import com.example.data.model.CustomExercise
@@ -37,7 +37,7 @@ class IronLogRepository(
 ) : IronLogDataSource {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
+            getFirebaseStringOrNull(context.applicationContext, "firestore_database_id") ?: "(default)"
         )
     )
 
