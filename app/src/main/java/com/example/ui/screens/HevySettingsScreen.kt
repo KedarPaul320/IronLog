@@ -129,7 +129,6 @@ fun HevySettingsScreen(
     onUpdateRpeEnabled: (Boolean) -> Unit,
     onUpdateWorkoutPrefs: (WorkoutSettingsPrefs) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
-    onSignInWithGoogle: () -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -253,13 +252,6 @@ fun HevySettingsScreen(
                                     trailingText = displayName,
                                     onClick = { subPage = SettingsSubPage.PROFILE },
                                 )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                SettingsRow(
-                                    icon = Icons.Filled.CloudSync,
-                                    label = if (isSignedIn) "Cloud Sync (Connected)" else "Cloud Sync (Local Mode)",
-                                    trailingText = if (isSignedIn) "Active" else "Sign In",
-                                    onClick = { if (!isSignedIn) onSignInWithGoogle() },
-                                )
                             }
                         }
 
@@ -343,25 +335,6 @@ fun HevySettingsScreen(
 
                         item {
                             Spacer(Modifier.height(10.dp))
-                            if (!isSignedIn) {
-                                Button(
-                                    onClick = onSignInWithGoogle,
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = Color.White,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("settings_sign_in_button"),
-                                ) {
-                                    Icon(Icons.Filled.CloudSync, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Sign in with Google (Cloud Sync)", fontWeight = FontWeight.SemiBold)
-                                }
-                                Spacer(Modifier.height(10.dp))
-                            }
                             Button(
                                 onClick = onSignOut,
                                 shape = RoundedCornerShape(10.dp),

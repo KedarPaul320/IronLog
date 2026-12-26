@@ -111,7 +111,6 @@ fun ProfileTabScreen(
     onStartTracking: () -> Unit,
     onRepeatWorkout: (WorkoutLog) -> Unit,
     onDeleteWorkout: (String) -> Unit,
-    onSignInWithGoogle: () -> Unit,
     contentBottomPadding: PaddingValues = PaddingValues(bottom = 24.dp),
 ) {
     var selectedRange by remember { mutableStateOf(AnalyticsRange.MONTHS_3) }
@@ -276,52 +275,6 @@ fun ProfileTabScreen(
                             ProfileMetric("Workouts", "${workouts.size}")
                             ProfileMetric("Volume", AnalyticsEngine.formatVolume(allTimeVolKg, weightUnit))
                             ProfileMetric("Streak", "${streak}w")
-                        }
-                    }
-                }
-            }
-
-            // Optional Compact Cloud Sync Banner when in local-only mode
-            if (!isSignedIn) {
-                item(key = "optional_cloud_sync_card") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CloudSync,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Local Mode · All Pro Unlocked",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Sign in anytime for cloud sync",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = onSignInWithGoogle,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.testTag("profile_google_sign_in_button"),
-                            ) {
-                                Text("Sign In", style = MaterialTheme.typography.labelMedium)
-                            }
                         }
                     }
                 }

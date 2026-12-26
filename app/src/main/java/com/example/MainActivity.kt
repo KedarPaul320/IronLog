@@ -85,7 +85,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.firebase.authStateFlow
 import com.example.data.firebase.getFirebaseAuthOrNull
 import com.example.data.firebase.getFirebaseStringOrNull
-import com.example.data.firebase.onGoogleSignInClicked
 import com.example.data.firebase.signOutUser
 import com.example.data.local.LocalRoomIronLogRepository
 import com.example.data.model.ActiveWorkoutState
@@ -612,18 +611,6 @@ private fun IronLogAppShell(
                 onUpdateRpeEnabled = { viewModel.updateRpeEnabled(it) },
                 onUpdateWorkoutPrefs = onUpdateWorkoutPrefs,
                 onToggleDarkTheme = onToggleDarkTheme,
-                onSignInWithGoogle = {
-                    subDestination = SubDestination.None
-                    onGoogleSignInClicked(
-                        context = context,
-                        credentialManager = credentialManager,
-                        onAuthSuccess = {},
-                        onAuthError = { msg ->
-                            scope.launch { snackbarHostState.showSnackbar(msg) }
-                        },
-                        scope = scope,
-                    )
-                },
                 onSignOut = {
                     subDestination = SubDestination.None
                     signOutUser(credentialManager, scope) {
@@ -711,17 +698,6 @@ private fun IronLogAppShell(
                         onOpenSubDestination = { subDestination = it },
                         onOpenPlateCalculator = { showStandalonePlateCalc = true },
                         viewModel = viewModel,
-                        onSignInWithGoogle = {
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                onAuthSuccess = {},
-                                onAuthError = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                },
-                                scope = scope,
-                            )
-                        },
                     )
                 }
             }
@@ -815,17 +791,6 @@ private fun IronLogAppShell(
                         onOpenSubDestination = { subDestination = it },
                         onOpenPlateCalculator = { showStandalonePlateCalc = true },
                         viewModel = viewModel,
-                        onSignInWithGoogle = {
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                onAuthSuccess = {},
-                                onAuthError = { msg ->
-                                    scope.launch { snackbarHostState.showSnackbar(msg) }
-                                },
-                                scope = scope,
-                            )
-                        },
                     )
                 }
             }
@@ -858,7 +823,6 @@ private fun MainTabBody(
     onOpenSubDestination: (SubDestination) -> Unit,
     onOpenPlateCalculator: () -> Unit,
     viewModel: IronLogViewModel,
-    onSignInWithGoogle: () -> Unit,
 ) {
     when (selectedTab) {
         MainTab.HOME -> {
@@ -921,7 +885,6 @@ private fun MainTabBody(
                 onStartTracking = { onSelectTab(MainTab.WORKOUT) },
                 onRepeatWorkout = { viewModel.startWorkoutFromLog(it) },
                 onDeleteWorkout = { viewModel.deleteWorkout(it) },
-                onSignInWithGoogle = onSignInWithGoogle,
                 contentBottomPadding = contentBottomPadding,
             )
         }
