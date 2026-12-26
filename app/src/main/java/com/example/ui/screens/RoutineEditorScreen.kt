@@ -83,6 +83,7 @@ import com.example.data.model.SetType
 import com.example.data.model.WeightUnit
 import com.example.domain.AnalyticsEngine
 import com.example.ui.components.HevyActionBottomSheet
+import com.example.ui.components.HevyConfirmDialog
 import com.example.ui.components.HevyExerciseAvatar
 import com.example.ui.components.HevyIcons
 import com.example.ui.components.HevyManageSetsBottomSheet
@@ -206,8 +207,6 @@ fun RoutineEditorScreen(
     onCreateCustomExercise: (String, String, List<String>, String, ExerciseType, String, (ExerciseCatalogItem) -> Unit) -> Unit,
     onBack: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
-
     val isEditing = initialRoutine.id.isNotBlank()
     var title by remember(initialRoutine.id) { mutableStateOf(initialRoutine.title) }
     var folderId by remember(initialRoutine.id) { mutableStateOf(initialRoutine.folderId) }
@@ -219,6 +218,7 @@ fun RoutineEditorScreen(
     var showExercisePicker by remember { mutableStateOf(false) }
     var replacingExerciseUid by remember { mutableStateOf<String?>(null) }
     var showReorderScreen by remember { mutableStateOf(false) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
 
     var exerciseMenuUid by remember { mutableStateOf<String?>(null) }
     var manageSetsUid by remember { mutableStateOf<String?>(null) }
@@ -228,6 +228,29 @@ fun RoutineEditorScreen(
     var supersetTargetUid by remember { mutableStateOf<String?>(null) }
     var plateCalcWeight by remember { mutableStateOf<Double?>(null) }
     var warmUpTarget by remember { mutableStateOf<Pair<String, Double>?>(null) }
+
+    val hasUnsavedChanges = remember(title, folderId, exercises, initialRoutine) {
+        title != initialRoutine.title ||
+            folderId != initialRoutine.folderId ||
+            exercises.size != initialRoutine.exercises.size ||
+            exercises.zip(initialRoutine.exercises).any { (ed, orig) ->
+                ed.exerciseId != orig.exerciseId ||
+                    ed.notes.trim() != orig.notes.trim() ||
+                    ed.restSeconds != orig.restSeconds ||
+                    ed.supersetId != orig.supersetId ||
+                    ed.sets.size != orig.sets.size
+            }
+    }
+
+    val handleCancel: () -> Unit = {
+        if (hasUnsavedChanges) {
+            showDiscardConfirm = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler(onBack = handleCancel)
 
     fun updateExercise(uid: String, transform: (EditableRoutineExercise) -> EditableRoutineExercise) {
         exercises = exercises.map { if (it.uid == uid) transform(it) else it }
@@ -341,7 +364,7 @@ fun RoutineEditorScreen(
                 },
                 navigationIcon = {
                     TextButton(
-                        onClick = onBack,
+                        onClick = handleCancel,
                         modifier = Modifier.testTag("routine_editor_back"),
                     ) {
                         Text(
@@ -897,6 +920,19 @@ fun RoutineEditorScreen(
                 warmUpTarget = null
             },
             onDismiss = { warmUpTarget = null },
+        )
+    }
+
+    if (showDiscardConfirm) {
+        HevyConfirmDialog(
+            message = "Are you sure you want to discard the routine?",
+            confirmLabel = "Discard routine",
+            destructive = true,
+            onConfirm = {
+                showDiscardConfirm = false
+                onBack()
+            },
+            onDismiss = { showDiscardConfirm = false },
         )
     }
 }

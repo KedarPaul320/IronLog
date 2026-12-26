@@ -85,6 +85,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.firebase.authStateFlow
 import com.example.data.firebase.getFirebaseAuthOrNull
 import com.example.data.firebase.getFirebaseStringOrNull
+import com.example.data.firebase.onGoogleSignInClicked
 import com.example.data.firebase.signOutUser
 import com.example.data.local.LocalRoomIronLogRepository
 import com.example.data.model.ActiveWorkoutState
@@ -336,8 +337,8 @@ private fun IronLogAppShell(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val dataSource = if (isSignedIn) {
-                    val databaseId = getFirebaseStringOrNull(app, "firestore_database_id") ?: "(default)"
+                val databaseId = getFirebaseStringOrNull(app, "firestore_database_id")
+                val dataSource = if (isSignedIn && databaseId != null) {
                     val db = FirebaseFirestore.getInstance(databaseId)
                     IronLogRepository(db)
                 } else {
@@ -471,6 +472,7 @@ private fun IronLogAppShell(
                     creatorName = displayName,
                     workouts = workouts,
                     weightUnit = weightUnit,
+                    allExercises = allExercises,
                     onStartRoutine = {
                         subDestination = SubDestination.None
                         viewModel.startRoutine(routine)
@@ -611,6 +613,23 @@ private fun IronLogAppShell(
                 onUpdateRpeEnabled = { viewModel.updateRpeEnabled(it) },
                 onUpdateWorkoutPrefs = onUpdateWorkoutPrefs,
                 onToggleDarkTheme = onToggleDarkTheme,
+                onSignInWithGoogle = {
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = {
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Signed in with Google — Cloud Sync enabled")
+                            }
+                        },
+                        onAuthError = { msg ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar(msg)
+                            }
+                        },
+                        scope = scope,
+                    )
+                },
                 onSignOut = {
                     subDestination = SubDestination.None
                     signOutUser(credentialManager, scope) {

@@ -22,11 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -398,6 +400,8 @@ fun HevySetTypeBottomSheet(
     onDeleteSet: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var helpDialogText by remember { mutableStateOf<String?>(null) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -424,24 +428,48 @@ fun HevySetTypeBottomSheet(
                 val type: SetType,
                 val badge: String,
                 val title: String,
-                val subtitle: String,
+                val helpDescription: String,
                 val color: Color,
             )
 
             val options = listOf(
-                SetOption(SetType.WARMUP, "W", "Warm Up Set", "Light weight to prepare muscles", WarmupAmber),
-                SetOption(SetType.NORMAL, "1", "Normal Set", "Main working set", MaterialTheme.colorScheme.onSurface),
-                SetOption(SetType.FAILURE, "F", "Failure Set", "Performed to muscular failure", FailureCrimson),
-                SetOption(SetType.DROP, "D", "Drop Set", "Reduced weight immediately after a set", DropSetViolet),
+                SetOption(
+                    SetType.WARMUP,
+                    "W",
+                    "Warm Up Set",
+                    "Warm up sets are used to prepare the body to lift heavier weights.",
+                    WarmupAmber,
+                ),
+                SetOption(
+                    SetType.NORMAL,
+                    "1",
+                    "Normal Set",
+                    "Normal sets refer to 'working sets', these will increase strength/muscle.",
+                    MaterialTheme.colorScheme.onSurface,
+                ),
+                SetOption(
+                    SetType.FAILURE,
+                    "F",
+                    "Failure Set",
+                    "Failure set is a normal set, in which you reached muscular failure and were not able to complete the last rep of the exercise successfully. If you fail on your 11th rep, you should record 10 reps.",
+                    FailureCrimson,
+                ),
+                SetOption(
+                    SetType.DROP,
+                    "D",
+                    "Drop Set",
+                    "A technique for continuing an exercise with a lower weight once muscle failure has been achieved at a higher weight.",
+                    DropSetViolet,
+                ),
             )
             options.forEach { opt ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onSelectType(opt.type) }
-                        .padding(vertical = 13.dp, horizontal = 4.dp),
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -458,25 +486,27 @@ fun HevySetTypeBottomSheet(
                             )
                         }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = opt.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = opt.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = opt.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
                     if (currentType == opt.type) {
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = "Selected",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(onClick = { helpDialogText = opt.helpDescription }) {
+                        Icon(
+                            imageVector = Icons.Outlined.HelpOutline,
+                            contentDescription = "About ${opt.title}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
@@ -489,7 +519,7 @@ fun HevySetTypeBottomSheet(
                     .clickable { onDeleteSet() }
                     .padding(vertical = 15.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
                     modifier = Modifier.size(34.dp),
@@ -508,6 +538,42 @@ fun HevySetTypeBottomSheet(
                     color = FailureCrimson,
                     fontWeight = FontWeight.Medium,
                 )
+            }
+        }
+    }
+
+    helpDialogText?.let { body ->
+        Dialog(onDismissRequest = { helpDialogText = null }) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(
+                        onClick = { helpDialogText = null },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                    ) {
+                        Text("Ok", fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
     }

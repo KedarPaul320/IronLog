@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -54,6 +55,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.model.ExerciseCatalogItem
+import com.example.data.model.ExerciseType
 import com.example.data.model.Routine
 import com.example.data.model.RoutineExercise
 import com.example.data.model.SetType
@@ -89,6 +92,7 @@ fun RoutineDetailScreen(
     creatorName: String,
     workouts: List<WorkoutLog>,
     weightUnit: WeightUnit,
+    allExercises: List<ExerciseCatalogItem> = emptyList(),
     onStartRoutine: () -> Unit,
     onEditRoutine: () -> Unit,
     onDuplicateRoutine: () -> Unit,
@@ -102,6 +106,18 @@ fun RoutineDetailScreen(
     var showMenuSheet by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showPlateCalc by remember { mutableStateOf(false) }
+    var inspectingExercise by remember { mutableStateOf<ExerciseCatalogItem?>(null) }
+
+    inspectingExercise?.let { catalogItem ->
+        ExerciseDetailScreen(
+            exercise = catalogItem,
+            workouts = workouts,
+            weightUnit = weightUnit,
+            showAddButton = false,
+            onBack = { inspectingExercise = null },
+        )
+        return
+    }
 
     val shareRoutineText = {
         val text = buildString {
@@ -320,6 +336,22 @@ fun RoutineDetailScreen(
                     RoutineDetailExerciseBlock(
                         exercise = ex,
                         weightUnit = weightUnit,
+                        onOpenExercise = {
+                            val matched = allExercises.firstOrNull {
+                                it.id == ex.exerciseId || it.name.equals(ex.exerciseName, ignoreCase = true)
+                            } ?: ExerciseCatalogItem(
+                                id = ex.exerciseId.ifBlank { "ex_${ex.exerciseName.lowercase().replace(" ", "_")}" },
+                                name = ex.exerciseName,
+                                muscleGroup = ex.muscleGroup.ifBlank { "Full Body" },
+                                equipment = ex.equipment.ifBlank { "None" },
+                                exerciseType = if (
+                                    ex.exerciseId.contains("warm_up") ||
+                                    ex.exerciseId.contains("plank") ||
+                                    ex.muscleGroup.equals("Cardio", ignoreCase = true)
+                                ) ExerciseType.DURATION else ExerciseType.WEIGHT_REPS,
+                            )
+                            inspectingExercise = matched
+                        },
                     )
                     Spacer(Modifier.height(20.dp))
                 }
@@ -382,6 +414,7 @@ fun RoutineDetailScreen(
 private fun RoutineDetailExerciseBlock(
     exercise: RoutineExercise,
     weightUnit: WeightUnit,
+    onOpenExercise: () -> Unit,
 ) {
     val supersetColor = supersetAccentColor(exercise.supersetId)
     val isDuration = exercise.exerciseId.contains("warm_up") ||
@@ -390,11 +423,13 @@ private fun RoutineDetailExerciseBlock(
     val showRange = exercise.useRepRange || exercise.sets.any { it.targetRepsMax > it.targetReps }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Exercise Title Row
+        // Exercise Title Row (tappable to inspect animated Exercise Detail)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .clickable(onClick = onOpenExercise)
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .testTag("routine_detail_exercise_${exercise.exerciseId}"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -452,14 +487,30 @@ private fun RoutineDetailExerciseBlock(
             }
         }
 
-        // Exercise notes
+        // Pinned exercise notes (matching Hevy recording 00:14–00:30)
         if (exercise.notes.isNotBlank()) {
-            Text(
-                text = exercise.notes,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.StickyNote2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(15.dp),
+                )
+                Text(
+                    text = exercise.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         Spacer(Modifier.height(6.dp))

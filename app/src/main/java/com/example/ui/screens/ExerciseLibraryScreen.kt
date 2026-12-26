@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -20,26 +23,32 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +64,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -63,8 +73,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -77,9 +89,13 @@ import com.example.data.model.ExerciseType
 import com.example.data.model.WeightUnit
 import com.example.data.model.WorkoutLog
 import com.example.domain.AnalyticsEngine
-import com.example.ui.components.HevyBodyHeatmap
+import com.example.ui.components.HevyActionBottomSheet
 import com.example.ui.components.HevyExerciseAvatar
+import com.example.ui.components.HevyExerciseMotionPlayer
+import com.example.ui.components.HevySheetAction
+import com.example.ui.components.PlateCalculatorDialog
 import com.example.ui.components.TrendLineChart
+import com.example.ui.theme.HevyBlue
 import com.example.ui.theme.PrGold
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -115,7 +131,27 @@ fun ExerciseLibraryScreen(
     var inspectingExercise by remember { mutableStateOf<ExerciseCatalogItem?>(null) }
     val selectedIds = remember { mutableStateListOf<String>() }
 
-    // Full-screen 3-tab Exercise Detail (recording 03:07–03:24)
+    // Full-screen Create Exercise flow (matching Hevy recording 01:39–01:46)
+    if (showCustomDialog) {
+        CreateExerciseScreen(
+            onBack = { showCustomDialog = false },
+            onSave = { name, primaryMuscle, secondaryMuscles, equipment, type, instructions ->
+                onCreateCustomExercise(name, primaryMuscle, secondaryMuscles, equipment, type, instructions) { created ->
+                    if (pickerMode) {
+                        if (singleSelect) {
+                            onPickExercises(listOf(created))
+                        } else {
+                            selectedIds.add(created.id)
+                        }
+                    }
+                }
+                showCustomDialog = false
+            },
+        )
+        return
+    }
+
+    // Full-screen Exercise Detail (recording 00:39–01:24)
     inspectingExercise?.let { ex ->
         ExerciseDetailScreen(
             exercise = ex,
@@ -443,24 +479,6 @@ fun ExerciseLibraryScreen(
             onDismiss = { showMuscleSheet = false },
         )
     }
-
-    if (showCustomDialog) {
-        CreateCustomExerciseDialog(
-            onDismiss = { showCustomDialog = false },
-            onCreate = { name, muscle, equipment, type, instructions ->
-                onCreateCustomExercise(name, muscle, emptyList(), equipment, type, instructions) { created ->
-                    if (pickerMode) {
-                        if (singleSelect) {
-                            onPickExercises(listOf(created))
-                        } else {
-                            selectedIds.add(created.id)
-                        }
-                    }
-                }
-                showCustomDialog = false
-            },
-        )
-    }
 }
 
 @Composable
@@ -589,8 +607,14 @@ private fun HevyFilterOptionSheet(
 }
 
 /**
- * Full-Screen 3-Tab Hevy Exercise Detail Screen (Summary | History | How to)
- * matching recording 03:07–03:24.
+ * Full-Screen Hevy Exercise Detail Screen matching recording 00:39–01:24:
+ * - Full-width pure-white animated exercise demonstration video/stage with Pause/Play toggle
+ * - Dynamic tabs: Summary | History | How to (duration) or Summary | History | How to | Leaderboard (strength)
+ * - Clickable "How to log barbell exercises" tip row + Plate Calculator
+ * - Personal Records table with ? definitions dialog
+ * - Strength Level card with ? dialog and 4-tier Beginner/Intermediate/Advanced/Elite progress bar
+ * - How to tab with numbered steps and persistent Pinned exercise notes
+ * - Leaderboard tab with podium graphic and Invite a Friend share CTA
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -605,9 +629,40 @@ fun ExerciseDetailScreen(
 ) {
     BackHandler(onBack = onBack)
 
-    var selectedTab by remember { mutableStateOf(0) } // 0=Summary, 1=History, 2=How to
-    var selectedChartMetric by remember { mutableStateOf(0) } // 0=Heaviest Weight, 1=One Rep Max, 2=Best Set Volume
+    val context = LocalContext.current
+    val isDuration = remember(exercise) {
+        exercise.exerciseType == ExerciseType.DURATION ||
+            exercise.id == "ex_warm_up" ||
+            exercise.id.contains("plank") ||
+            exercise.muscleGroup.equals("Cardio", ignoreCase = true)
+    }
+    val isBarbell = remember(exercise) {
+        exercise.equipment.equals("Barbell", ignoreCase = true) ||
+            exercise.name.contains("Barbell", ignoreCase = true)
+    }
+    val tabLabels = remember(isDuration) {
+        if (isDuration) {
+            listOf("Summary", "History", "How to")
+        } else {
+            listOf("Summary", "History", "How to", "Leaderboard")
+        }
+    }
+
+    var selectedTab by remember(exercise.id) { mutableStateOf(0) }
+    var selectedChartMetric by remember(exercise.id) { mutableStateOf(0) }
     var showPrHelpDialog by remember { mutableStateOf(false) }
+    var showStrengthLevelHelp by remember { mutableStateOf(false) }
+    var showBarbellTipDialog by remember { mutableStateOf(false) }
+    var showPlateCalc by remember { mutableStateOf(false) }
+    var showMoreSheet by remember { mutableStateOf(false) }
+    var showPinnedNoteDialog by remember { mutableStateOf(false) }
+
+    val notePrefs = remember(context) {
+        context.getSharedPreferences("ironlog_pinned_exercise_notes", Context.MODE_PRIVATE)
+    }
+    var pinnedNote by remember(exercise.id) {
+        mutableStateOf(notePrefs.getString(exercise.id, "") ?: "")
+    }
 
     val records = remember(exercise.id, workouts) {
         AnalyticsEngine.computeExerciseRecords(exercise.id, workouts)
@@ -617,18 +672,52 @@ fun ExerciseDetailScreen(
     }
     val historyEntries = remember(exercise.id, workouts) {
         workouts.mapNotNull { wk ->
-            val matched = wk.exercises.firstOrNull { it.exerciseId == exercise.id } ?: return@mapNotNull null
+            val matched = wk.exercises.firstOrNull {
+                it.exerciseId == exercise.id || it.exerciseName.equals(exercise.name, ignoreCase = true)
+            } ?: return@mapNotNull null
             wk to matched
         }.sortedByDescending { it.first.startedAtEpochMs }
     }
-    val muscleMap = remember(exercise) {
-        buildMap {
-            put(exercise.muscleGroup.lowercase(), 1.0f)
-            exercise.secondaryMuscles.forEach { put(it.lowercase(), 0.5f) }
+
+    val durationStats = remember(historyEntries) {
+        val chronological = historyEntries.sortedBy { it.first.startedAtEpochMs }
+        var bestSetSec = 0L
+        val bestPoints = mutableListOf<Pair<Long, Double>>()
+        val totalPoints = mutableListOf<Pair<Long, Double>>()
+        chronological.forEach { (wk, ex) ->
+            val completedSecs = ex.sets.filter { it.completed }.map { it.reps.coerceAtLeast(0L) }
+            if (completedSecs.isNotEmpty()) {
+                val maxSet = completedSecs.maxOrNull() ?: 0L
+                val sumSet = completedSecs.sum()
+                if (maxSet > bestSetSec) bestSetSec = maxSet
+                bestPoints.add(wk.startedAtEpochMs to maxSet.toDouble())
+                totalPoints.add(wk.startedAtEpochMs to sumSet.toDouble())
+            }
         }
+        Triple(bestSetSec, bestPoints, totalPoints)
     }
+
     val dateFmt = remember { SimpleDateFormat("MMM d", Locale.US) }
     val fullDateFmt = remember { SimpleDateFormat("EEE, MMM d yyyy", Locale.US) }
+
+    val shareExercise = {
+        val summaryLine = if (isDuration) {
+            val best = durationStats.first
+            if (best > 0L) "Best Time: ${AnalyticsEngine.formatTimerClock(best)}" else "Track this exercise in IronLog"
+        } else {
+            if (records.bestOneRmKg > 0.0) {
+                "Heaviest: ${AnalyticsEngine.formatWeight(records.heavierWeightKg, weightUnit)} · Est. 1RM: ${AnalyticsEngine.formatWeight(records.bestOneRmKg, weightUnit)}"
+            } else {
+                "Primary: ${exercise.muscleGroup} · Equipment: ${exercise.equipment}"
+            }
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, exercise.name)
+            putExtra(Intent.EXTRA_TEXT, "${exercise.name}\n$summaryLine\n\nLogged with IronLog")
+        }
+        context.startActivity(Intent.createChooser(intent, "Share Exercise"))
+    }
 
     Scaffold(
         topBar = {
@@ -644,15 +733,25 @@ fun ExerciseDetailScreen(
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("exercise_detail_back"),
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
-                        if (onDeleteCustom != null) {
-                            IconButton(onClick = onDeleteCustom) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete custom exercise", tint = MaterialTheme.colorScheme.error)
-                            }
+                        IconButton(
+                            onClick = shareExercise,
+                            modifier = Modifier.testTag("exercise_detail_share"),
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = "Share exercise")
+                        }
+                        IconButton(
+                            onClick = { showMoreSheet = true },
+                            modifier = Modifier.testTag("exercise_detail_more"),
+                        ) {
+                            Icon(Icons.Filled.MoreHoriz, contentDescription = "Exercise options")
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
@@ -660,27 +759,32 @@ fun ExerciseDetailScreen(
                     ),
                 )
 
-                // 3 Hevy Tabs: Summary | History | How to
+                val safeTabIndex = selectedTab.coerceIn(0, tabLabels.lastIndex)
                 TabRow(
-                    selectedTabIndex = selectedTab,
+                    selectedTabIndex = safeTabIndex,
                     containerColor = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.primary,
+                    divider = {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    },
                     indicator = { tabPositions ->
                         TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                            modifier = Modifier.tabIndicatorOffset(tabPositions[safeTabIndex]),
                             color = MaterialTheme.colorScheme.primary,
                         )
                     },
                 ) {
-                    listOf("Summary", "History", "How to").forEachIndexed { idx, label ->
+                    tabLabels.forEachIndexed { idx, label ->
                         Tab(
-                            selected = selectedTab == idx,
+                            selected = safeTabIndex == idx,
                             onClick = { selectedTab = idx },
                             text = {
                                 Text(
                                     text = label,
-                                    color = if (selectedTab == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = if (selectedTab == idx) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (safeTabIndex == idx) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (safeTabIndex == idx) FontWeight.SemiBold else FontWeight.Normal,
                                 )
                             },
                         )
@@ -707,7 +811,8 @@ fun ExerciseDetailScreen(
                         modifier = Modifier
                             .widthIn(max = 600.dp)
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .height(48.dp)
+                            .testTag("exercise_detail_add_button"),
                     ) {
                         Text("Add exercise", fontWeight = FontWeight.SemiBold)
                     }
@@ -722,97 +827,143 @@ fun ExerciseDetailScreen(
                 .padding(innerPadding),
             contentAlignment = Alignment.TopCenter,
         ) {
-            when (selectedTab) {
+            when (selectedTab.coerceIn(0, tabLabels.lastIndex)) {
                 0 -> {
-                    // SUMMARY TAB (recording 03:07–03:22)
+                    // SUMMARY TAB (recording 00:39–00:57, 01:08–01:20)
                     LazyColumn(
                         modifier = Modifier
                             .widthIn(max = 680.dp)
                             .fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                     ) {
-                        item(key = "muscle_diagram") {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                HevyBodyHeatmap(
-                                    muscleIntensity = muscleMap,
-                                    height = 175.dp,
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                )
-                            }
+                        // Edge-to-edge animated white exercise demo stage
+                        item(key = "animated_demo") {
+                            HevyExerciseMotionPlayer(
+                                exerciseName = exercise.name,
+                                muscleGroup = exercise.muscleGroup,
+                                equipment = exercise.equipment,
+                                height = 228.dp,
+                            )
                         }
 
+                        // Exercise Name + Primary / Secondary + Barbell Logging Tip
                         item(key = "exercise_meta") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                HevyExerciseAvatar(
-                                    muscleGroup = exercise.muscleGroup,
-                                    equipment = exercise.equipment,
-                                    size = 56.dp,
-                                    exerciseName = exercise.name,
+                                Text(
+                                    text = exercise.name,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
                                 )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
+                                Text(
+                                    text = "Primary: ${exercise.muscleGroup}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (exercise.secondaryMuscles.isNotEmpty()) {
                                     Text(
-                                        text = exercise.name,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "Primary: ${exercise.muscleGroup}",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = "Secondary: ${exercise.secondaryMuscles.joinToString(", ")}",
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    if (exercise.secondaryMuscles.isNotEmpty()) {
+                                }
+                                if (isBarbell) {
+                                    Row(
+                                        modifier = Modifier
+                                            .padding(top = 6.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .clickable { showBarbellTipDialog = true }
+                                            .padding(vertical = 4.dp)
+                                            .testTag("barbell_logging_tip_row"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Lightbulb,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                         Text(
-                                            text = "Secondary: ${exercise.secondaryMuscles.joinToString()}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            text = "How to log barbell exercises",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Medium,
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Chart Card + 3 Blue Pills (Heaviest Weight | One Rep Max | Best Set Volume)
+                        item(key = "meta_divider") {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                                modifier = Modifier.padding(bottom = 14.dp),
+                            )
+                        }
+
+                        // Chart Card + Metric Pills
                         item(key = "progress_chart") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                val metricLabels = if (isDuration) {
+                                    listOf("Best Time", "Total Time")
+                                } else {
+                                    listOf("Heaviest Weight", "One Rep Max", "Best Set Volume")
+                                }
+                                val activeMetric = selectedChartMetric.coerceIn(0, metricLabels.lastIndex)
+
                                 Surface(
                                     color = MaterialTheme.colorScheme.surface,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    if (progression.isEmpty()) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 32.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            Icon(Icons.Filled.BarChart, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(30.dp))
-                                            Text("No data yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
+                                    val chartPoints: List<Pair<String, Double>> = if (isDuration) {
+                                        val src = if (activeMetric == 0) durationStats.second else durationStats.third
+                                        src.map { (epoch, secs) -> dateFmt.format(Date(epoch)) to (secs / 60.0) }
                                     } else {
-                                        val pts = progression.map { pt ->
-                                            val y = when (selectedChartMetric) {
+                                        progression.map { pt ->
+                                            val y = when (activeMetric) {
                                                 0 -> AnalyticsEngine.kgToDisplay(pt.maxWeightKg, weightUnit)
                                                 1 -> AnalyticsEngine.kgToDisplay(pt.bestOneRmKg, weightUnit)
                                                 else -> AnalyticsEngine.kgToDisplay(pt.sessionVolumeKg, weightUnit)
                                             }
                                             dateFmt.format(Date(pt.epochMs)) to y
                                         }
+                                    }
+
+                                    if (chartPoints.isEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 34.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.BarChart,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(30.dp),
+                                            )
+                                            Text(
+                                                text = "No data yet",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    } else {
                                         Box(modifier = Modifier.padding(14.dp)) {
-                                            TrendLineChart(points = pts)
+                                            TrendLineChart(points = chartPoints)
                                         }
                                     }
                                 }
@@ -823,19 +974,21 @@ fun ExerciseDetailScreen(
                                         .horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    listOf("Heaviest Weight", "One Rep Max", "Best Set Volume").forEachIndexed { idx, label ->
-                                        val active = selectedChartMetric == idx
+                                    metricLabels.forEachIndexed { idx, label ->
+                                        val active = activeMetric == idx
                                         Surface(
                                             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                             shape = RoundedCornerShape(20.dp),
-                                            modifier = Modifier.clickable { selectedChartMetric = idx },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clickable { selectedChartMetric = idx },
                                         ) {
                                             Text(
                                                 text = label,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
                                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                             )
                                         }
                                     }
@@ -843,17 +996,45 @@ fun ExerciseDetailScreen(
                             }
                         }
 
-                        // Personal Records Table (recording 03:08 & 03:21)
+                        // Personal Records Table (recording 00:40, 01:09, 01:18)
                         item(key = "pr_table") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 18.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("Personal Records", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    IconButton(onClick = { showPrHelpDialog = true }) {
-                                        Icon(Icons.Outlined.HelpOutline, contentDescription = "PR definitions", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.EmojiEvents,
+                                            contentDescription = null,
+                                            tint = PrGold,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Personal Records",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showPrHelpDialog = true },
+                                        modifier = Modifier.testTag("pr_definitions_help_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.HelpOutline,
+                                            contentDescription = "PR definitions",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
 
@@ -862,31 +1043,56 @@ fun ExerciseDetailScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.padding(vertical = 8.dp),
-                                        ) {
-                                            Icon(Icons.Filled.EmojiEvents, null, tint = PrGold, modifier = Modifier.size(16.dp))
-                                            Text("All time", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                                        if (isDuration) {
+                                            PrTableRow(
+                                                label = "Best Time",
+                                                value = if (durationStats.first > 0L) {
+                                                    AnalyticsEngine.formatTimerClock(durationStats.first)
+                                                } else "-",
+                                            )
+                                        } else {
+                                            PrTableRow(
+                                                label = "Heaviest Weight",
+                                                value = if (records.heavierWeightKg > 0) AnalyticsEngine.formatWeight(records.heavierWeightKg, weightUnit) else "-",
+                                            )
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            PrTableRow(
+                                                label = "Best 1RM",
+                                                value = if (records.bestOneRmKg > 0) AnalyticsEngine.formatWeight(records.bestOneRmKg, weightUnit) else "-",
+                                            )
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            PrTableRow(
+                                                label = "Best Set Volume",
+                                                value = if (records.bestSetVolumeKg > 0) AnalyticsEngine.formatVolume(records.bestSetVolumeKg, weightUnit) else "-",
+                                            )
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            PrTableRow(
+                                                label = "Best Session Volume",
+                                                value = if (records.bestSessionVolumeKg > 0) AnalyticsEngine.formatVolume(records.bestSessionVolumeKg, weightUnit) else "-",
+                                            )
                                         }
-                                        PrTableRow("Heaviest Weight", if (records.heavierWeightKg > 0) AnalyticsEngine.formatWeight(records.heavierWeightKg, weightUnit) else "-")
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        PrTableRow("Best 1RM", if (records.bestOneRmKg > 0) AnalyticsEngine.formatWeight(records.bestOneRmKg, weightUnit) else "-")
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        PrTableRow("Best Set Volume", if (records.bestSetVolumeKg > 0) AnalyticsEngine.formatVolume(records.bestSetVolumeKg, weightUnit) else "-")
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        PrTableRow("Best Session Volume", if (records.bestSessionVolumeKg > 0) AnalyticsEngine.formatVolume(records.bestSessionVolumeKg, weightUnit) else "-")
                                     }
                                 }
+                            }
+                        }
+
+                        // Strength Level Card (recording 01:11–01:15)
+                        if (!isDuration) {
+                            item(key = "strength_level") {
+                                StrengthLevelSection(
+                                    exercise = exercise,
+                                    bestOneRmKg = records.bestOneRmKg,
+                                    weightUnit = weightUnit,
+                                    onHelpClick = { showStrengthLevelHelp = true },
+                                )
                             }
                         }
                     }
                 }
 
                 1 -> {
-                    // HISTORY TAB (recording 03:15)
+                    // HISTORY TAB (recording 00:45, 00:58)
                     if (historyEntries.isEmpty()) {
                         Column(
                             modifier = Modifier
@@ -895,9 +1101,18 @@ fun ExerciseDetailScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Icon(Icons.Filled.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
+                            Icon(
+                                imageVector = Icons.Filled.History,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp),
+                            )
                             Spacer(Modifier.height(10.dp))
-                            Text("No exercise history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "No exercise history",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = "When you log a workout with this exercise, your history will appear here.",
@@ -935,9 +1150,17 @@ fun ExerciseDetailScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                             ) {
-                                                Text("Set ${idx + 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(
-                                                    text = "${AnalyticsEngine.formatWeight(s.weightKg, weightUnit)} × ${s.reps}",
+                                                    text = "Set ${idx + 1}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text = if (isDuration) {
+                                                        AnalyticsEngine.formatTimerClock(s.reps.coerceAtLeast(0L))
+                                                    } else {
+                                                        "${AnalyticsEngine.formatWeight(s.weightKg, weightUnit)} × ${s.reps}"
+                                                    },
                                                     style = MaterialTheme.typography.bodySmall,
                                                     fontWeight = FontWeight.Medium,
                                                 )
@@ -950,62 +1173,274 @@ fun ExerciseDetailScreen(
                     }
                 }
 
-                else -> {
-                    // HOW TO TAB (recording 03:12)
+                2 -> {
+                    // HOW TO TAB (recording 00:47, 00:59–01:01)
+                    val formattedSteps = remember(exercise) { buildNumberedHowToSteps(exercise) }
                     LazyColumn(
                         modifier = Modifier
                             .widthIn(max = 680.dp)
                             .fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(bottom = 32.dp),
                     ) {
-                        item(key = "howto_visual") {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
+                        item(key = "howto_animated_demo") {
+                            HevyExerciseMotionPlayer(
+                                exerciseName = exercise.name,
+                                muscleGroup = exercise.muscleGroup,
+                                equipment = exercise.equipment,
+                                height = 228.dp,
+                            )
+                        }
+
+                        item(key = "howto_steps") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    HevyExerciseAvatar(
-                                        muscleGroup = exercise.muscleGroup,
-                                        equipment = exercise.equipment,
-                                        size = 112.dp,
-                                        exerciseName = exercise.name,
-                                    )
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        HevyBodyHeatmap(
-                                            muscleIntensity = muscleMap,
-                                            height = 160.dp,
+                                Text(
+                                    text = exercise.name,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                formattedSteps.forEachIndexed { index, stepText ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = stepText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                                            modifier = Modifier.weight(1f),
                                         )
                                     }
                                 }
                             }
                         }
-                        item(key = "howto_steps") {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(exercise.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                val steps = exercise.instructions
-                                    .split("\n")
-                                    .map { it.trim() }
-                                    .filter { it.isNotEmpty() }
-                                if (steps.isEmpty()) {
+
+                        // Pinned exercise notes section (recording 00:47, 00:59)
+                        item(key = "pinned_notes_section") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Text(
-                                        text = "Focus on controlled eccentric tempo, full range of motion, and consistent progressive overload.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        text = "Pinned exercise notes",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground,
                                     )
-                                } else {
-                                    steps.forEach { line ->
+                                    TextButton(
+                                        onClick = { showPinnedNoteDialog = true },
+                                        modifier = Modifier.testTag("pinned_note_add_button"),
+                                    ) {
                                         Text(
-                                            text = line,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            text = if (pinnedNote.isBlank()) "Add Note" else "Edit Note",
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showPinnedNoteDialog = true },
+                                ) {
+                                    if (pinnedNote.isBlank()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 24.dp, horizontal = 16.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.StickyNote2,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(28.dp),
+                                            )
+                                            Text(
+                                                text = "Pin form cues, seat height, or grip width for this exercise.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(14.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.StickyNote2,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Text(
+                                                text = pinnedNote,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    // LEADERBOARD TAB (recording 01:02–01:04)
+                    LazyColumn(
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        item(key = "podium_hero") {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                LeaderboardPodiumAvatar(rank = 2, sizeDp = 58, accent = Color(0xFF94A3B8))
+                                LeaderboardPodiumAvatar(rank = 1, sizeDp = 76, accent = PrGold)
+                                LeaderboardPodiumAvatar(rank = 3, sizeDp = 54, accent = Color(0xFFB45309))
+                            }
+                        }
+
+                        item(key = "podium_copy") {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "Compete with your friends",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = "Share your ${exercise.name} personal records and challenge friends to beat your best lift.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+
+                        item(key = "invite_cta") {
+                            Button(
+                                onClick = shareExercise,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("leaderboard_invite_friend_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.PersonAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Invite a Friend", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        item(key = "your_best_card") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Text(
+                                        text = "Your Personal Best",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = "#1",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                            Text(
+                                                text = "You",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+                                        Text(
+                                            text = if (records.bestOneRmKg > 0.0) {
+                                                "${AnalyticsEngine.formatWeight(records.bestOneRmKg, weightUnit)} 1RM"
+                                            } else "No lifts yet",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (records.bestOneRmKg > 0.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = FontWeight.SemiBold,
                                         )
                                     }
                                 }
@@ -1017,7 +1452,44 @@ fun ExerciseDetailScreen(
         }
     }
 
-    // PR Definitions Dialog (exact Hevy copy from recording 03:21)
+    // More options sheet
+    if (showMoreSheet) {
+        val actions = buildList {
+            if (!isDuration) {
+                add(
+                    HevySheetAction(
+                        label = "Barbell Plate Calculator",
+                        icon = Icons.Filled.Calculate,
+                        onClick = { showPlateCalc = true },
+                    )
+                )
+            }
+            add(
+                HevySheetAction(
+                    label = "Share Exercise",
+                    icon = Icons.Filled.Share,
+                    onClick = shareExercise,
+                )
+            )
+            if (onDeleteCustom != null) {
+                add(
+                    HevySheetAction(
+                        label = "Delete Custom Exercise",
+                        icon = Icons.Filled.Delete,
+                        destructive = true,
+                        onClick = onDeleteCustom,
+                    )
+                )
+            }
+        }
+        HevyActionBottomSheet(
+            title = exercise.name,
+            actions = actions,
+            onDismiss = { showMoreSheet = false },
+        )
+    }
+
+    // PR Definitions Dialog (recording 01:18)
     if (showPrHelpDialog) {
         Dialog(onDismissRequest = { showPrHelpDialog = false }) {
             Surface(
@@ -1030,10 +1502,14 @@ fun ExerciseDetailScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    PrHelpItem("Heaviest Weight", "The heaviest weight you've ever lifted.")
-                    PrHelpItem("Best 1RM", "1RM (One Rep Max) uses reps and weight from a set to estimate the max weight you could lift for a single rep.")
-                    PrHelpItem("Best Set Volume", "The set in which you lifted the most volume (weight x reps).")
-                    PrHelpItem("Best Session Volume", "Max Session Volume is the session you lifted the most weight in total over all your sets in this exercise.")
+                    if (isDuration) {
+                        PrHelpItem("Best Time", "The longest single set duration you've completed for this exercise.")
+                    } else {
+                        PrHelpItem("Heaviest Weight", "The heaviest weight you've ever lifted.")
+                        PrHelpItem("Best 1RM", "1RM (One Rep Max) uses reps and weight from a set to estimate the max weight you could lift for a single rep.")
+                        PrHelpItem("Best Set Volume", "The set in which you lifted the most volume (weight x reps).")
+                        PrHelpItem("Best Session Volume", "Max Session Volume is the session you lifted the most weight in total over all your sets in this exercise.")
+                    }
                     Button(
                         onClick = { showPrHelpDialog = false },
                         shape = RoundedCornerShape(10.dp),
@@ -1049,6 +1525,387 @@ fun ExerciseDetailScreen(
                     }
                 }
             }
+        }
+    }
+
+    // Strength Level Help Dialog (exact copy from recording 01:14–01:15)
+    if (showStrengthLevelHelp) {
+        Dialog(onDismissRequest = { showStrengthLevelHelp = false }) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Text(
+                        text = "Strength Level measures your strength in this exercise compared to lifters in the same age, weight, and sex group as you.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(
+                        onClick = { showStrengthLevelHelp = false },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                    ) {
+                        Text("Ok", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+
+    // How to log barbell exercises dialog (recording 00:54)
+    if (showBarbellTipDialog) {
+        Dialog(onDismissRequest = { showBarbellTipDialog = false }) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lightbulb,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Text(
+                        text = "How to log barbell exercises",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = "Always log the total weight lifted: the barbell itself (standard Olympic bar is 20 kg / 45 lbs) plus the plates loaded on both sides.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Button(
+                        onClick = {
+                            showBarbellTipDialog = false
+                            showPlateCalc = true
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                    ) {
+                        Text("Open Plate Calculator", fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(
+                        onClick = { showBarbellTipDialog = false },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Got it", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showPlateCalc) {
+        val defaultW = if (records.heavierWeightKg > 0.0) {
+            AnalyticsEngine.kgToDisplay(records.heavierWeightKg, weightUnit)
+        } else if (weightUnit == WeightUnit.KG) 60.0 else 135.0
+        PlateCalculatorDialog(
+            initialWeightDisplay = defaultW,
+            weightUnit = weightUnit,
+            onDismiss = { showPlateCalc = false },
+        )
+    }
+
+    // Pinned Exercise Note Editor Dialog
+    if (showPinnedNoteDialog) {
+        var draftNote by remember(pinnedNote) { mutableStateOf(pinnedNote) }
+        AlertDialog(
+            onDismissRequest = { showPinnedNoteDialog = false },
+            title = { Text("Pinned Exercise Note") },
+            text = {
+                OutlinedTextField(
+                    value = draftNote,
+                    onValueChange = { draftNote = it.take(400) },
+                    placeholder = { Text("e.g. Seat position 4, pause 1s at bottom") },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleaned = draftNote.trim()
+                        pinnedNote = cleaned
+                        notePrefs.edit().putString(exercise.id, cleaned).apply()
+                        showPinnedNoteDialog = false
+                    },
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPinnedNoteDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun StrengthLevelSection(
+    exercise: ExerciseCatalogItem,
+    bestOneRmKg: Double,
+    weightUnit: WeightUnit,
+    onHelpClick: () -> Unit,
+) {
+    // Reference 1RM thresholds (kg) scaled cleanly by lift category
+    val lowerName = exercise.name.lowercase()
+    val thresholds = remember(lowerName, exercise.muscleGroup) {
+        when {
+            lowerName.contains("deadlift") -> listOf(80.0, 125.0, 175.0, 225.0)
+            lowerName.contains("squat") || lowerName.contains("leg press") -> listOf(65.0, 105.0, 145.0, 190.0)
+            lowerName.contains("bench") || lowerName.contains("chest press") -> listOf(50.0, 80.0, 110.0, 145.0)
+            lowerName.contains("row") || lowerName.contains("pulldown") -> listOf(45.0, 70.0, 95.0, 125.0)
+            lowerName.contains("overhead") || lowerName.contains("shoulder press") -> listOf(32.5, 52.5, 72.5, 95.0)
+            else -> listOf(20.0, 35.0, 55.0, 75.0)
+        }
+    }
+    val levelIndex = when {
+        bestOneRmKg <= 0.0 -> -1
+        bestOneRmKg < thresholds[1] -> 0
+        bestOneRmKg < thresholds[2] -> 1
+        bestOneRmKg < thresholds[3] -> 2
+        else -> 3
+    }
+    val tierLabels = listOf("Beginner", "Intermediate", "Advanced", "Elite")
+    val levelLabel = if (levelIndex in tierLabels.indices) tierLabels[levelIndex] else "-"
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(top = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Strength Level",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            IconButton(
+                onClick = onHelpClick,
+                modifier = Modifier.testTag("strength_level_help_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.HelpOutline,
+                    contentDescription = "About Strength Level",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Best 1RM",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = if (bestOneRmKg > 0.0) AnalyticsEngine.formatWeight(bestOneRmKg, weightUnit) else "-",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Level",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = levelLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (levelIndex >= 0) HevyBlue else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                // 4-Tier Beginner / Intermediate / Advanced / Elite track
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    tierLabels.forEachIndexed { idx, tier ->
+                        val active = idx <= levelIndex
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (active) HevyBlue else MaterialTheme.colorScheme.surfaceVariant,
+                                    ),
+                            )
+                            Text(
+                                text = tier,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (idx == levelIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (idx == levelIndex) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeaderboardPodiumAvatar(
+    rank: Int,
+    sizeDp: Int,
+    accent: Color,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(contentAlignment = Alignment.BottomEnd) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = CircleShape,
+                border = BorderStroke(2.dp, accent),
+                modifier = Modifier.size(sizeDp.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size((sizeDp * 0.52f).dp),
+                    )
+                }
+            }
+            Surface(
+                color = accent,
+                shape = CircleShape,
+                modifier = Modifier.size(22.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "$rank",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun buildNumberedHowToSteps(exercise: ExerciseCatalogItem): List<String> {
+    val rawLines = exercise.instructions
+        .split("\n")
+        .map { it.trim().replace(Regex("^\\d+[.)]\\s*"), "") }
+        .filter { it.isNotEmpty() }
+    if (rawLines.size >= 3) return rawLines
+
+    val lower = exercise.name.lowercase()
+    return when {
+        lower.contains("bench press") -> listOf(
+            "Lie flat on a bench with your eyes positioned directly underneath the barbell and feet planted firmly on the floor.",
+            "Retract and depress your shoulder blades into the bench to create a stable upper-back arch.",
+            "Grip the bar slightly wider than shoulder-width with wrists stacked directly over your forearms.",
+            "Unrack the bar and hold it steadily over your mid-chest with arms locked out.",
+            "Take a deep breath, brace your core, and lower the bar under control to your lower chest with elbows tucked ~45°.",
+            "Pause briefly as the bar lightly touches your chest without bouncing.",
+            "Drive through your feet and press the bar smoothly back up to full lockout, exhaling near the top.",
+        )
+        lower.contains("warm up") -> listOf(
+            "Stand tall with feet shoulder-width apart and relax your neck and shoulders.",
+            "Begin with gentle arm circles and shoulder rolls for 30–60 seconds to lubricate the joints.",
+            "Progress to dynamic torso rotations, leg swings, and bodyweight squats to raise core body temperature.",
+            "Keep breathing rhythmically and gradually increase range of motion without straining.",
+            "Finish with 1–2 light rehearsal sets of your first working exercise before loading working weight.",
+        )
+        lower.contains("squat") -> listOf(
+            "Set the barbell at mid-chest height in the rack and step underneath, resting it across your upper traps.",
+            "Brace your core, unrack cleanly, and take two controlled steps back with feet shoulder-width apart.",
+            "Point your toes slightly outward and keep your chest proud with a neutral spine.",
+            "Inhale deeply and break at both hips and knees simultaneously, tracking knees over toes.",
+            "Descend until your hip crease passes parallel while keeping your whole foot planted.",
+            "Drive powerfully through the mid-foot to stand back upright and exhale near lockout.",
+        )
+        lower.contains("deadlift") -> listOf(
+            "Stand with feet hip-width apart and the barbell positioned over the middle of your foot.",
+            "Hinge at the hips and grip the bar just outside your shins with arms completely straight.",
+            "Pull your lats down and lift your chest to pull the slack out of the barbell before lifting.",
+            "Brace your core tightly and push the floor away with your legs as the bar glides up your shins.",
+            "Once the bar clears your knees, drive your hips forward to lock out tall without hyperextending.",
+            "Reverse the movement by hinging the hips back first and lowering the bar cleanly to the floor.",
+        )
+        else -> {
+            val base = rawLines.ifEmpty {
+                listOf("Set up with a stable base, neutral spine, and full control of the ${exercise.equipment.lowercase()}.")
+            }
+            base + listOf(
+                "Brace your core and initiate the movement smoothly while targeting your ${exercise.muscleGroup.lowercase()}.",
+                "Move through a full, controlled range of motion and pause briefly at peak contraction.",
+                "Lower the resistance slowly on the eccentric phase to maximize muscle tension.",
+                "Maintain steady breathing and consistent technique across every repetition.",
+            )
         }
     }
 }
@@ -1073,102 +1930,4 @@ private fun PrHelpItem(title: String, body: String) {
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     }
-}
-
-@Composable
-private fun CreateCustomExerciseDialog(
-    onDismiss: () -> Unit,
-    onCreate: (String, String, String, ExerciseType, String) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var muscle by remember { mutableStateOf("Chest") }
-    var equipment by remember { mutableStateOf("Barbell") }
-    var exerciseType by remember { mutableStateOf(ExerciseType.WEIGHT_REPS) }
-    var instructions by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Create Exercise") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Unlimited custom exercises unlocked.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(80) },
-                    label = { Text("Exercise Name") },
-                    placeholder = { Text("e.g. Weighted Ring Dip") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("Primary Muscle", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ExerciseCatalog.muscleGroups.forEach { m ->
-                        FilterChip(
-                            selected = muscle == m,
-                            onClick = { muscle = m },
-                            label = { Text(m) },
-                        )
-                    }
-                }
-                Text("Equipment", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ExerciseCatalog.equipmentTypes.forEach { eq ->
-                        FilterChip(
-                            selected = equipment == eq,
-                            onClick = { equipment = eq },
-                            label = { Text(eq) },
-                        )
-                    }
-                }
-                Text("Tracking Type", style = MaterialTheme.typography.labelMedium)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ExerciseType.entries.forEach { t ->
-                        FilterChip(
-                            selected = exerciseType == t,
-                            onClick = { exerciseType = t },
-                            label = { Text(t.displayName) },
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = instructions,
-                    onValueChange = { instructions = it.take(500) },
-                    label = { Text("Form Cues / Steps (optional)") },
-                    minLines = 2,
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onCreate(name.trim(), muscle, equipment, exerciseType, instructions.trim()) },
-                enabled = name.trim().isNotEmpty(),
-            ) {
-                Text("Save Exercise")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }

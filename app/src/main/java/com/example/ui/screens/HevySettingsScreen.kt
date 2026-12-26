@@ -129,6 +129,7 @@ fun HevySettingsScreen(
     onUpdateRpeEnabled: (Boolean) -> Unit,
     onUpdateWorkoutPrefs: (WorkoutSettingsPrefs) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
+    onSignInWithGoogle: () -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -251,6 +252,14 @@ fun HevySettingsScreen(
                                     label = "Profile",
                                     trailingText = displayName,
                                     onClick = { subPage = SettingsSubPage.PROFILE },
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                SettingsRow(
+                                    icon = Icons.Filled.CloudSync,
+                                    label = "Cloud Sync (Google)",
+                                    trailingText = if (isSignedIn) "Synced" else "Sign in",
+                                    onClick = { if (!isSignedIn) onSignInWithGoogle() },
+                                    modifier = Modifier.testTag("settings_cloud_sync_row"),
                                 )
                             }
                         }

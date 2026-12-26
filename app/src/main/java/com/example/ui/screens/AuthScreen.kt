@@ -85,8 +85,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.firebase.getFirebaseAuthOrNull
+import com.example.data.firebase.onGoogleSignInClicked
 import com.example.ui.components.HevyExerciseAvatar
 import com.example.ui.components.HevyIcons
 import com.example.ui.theme.HevyBlue
@@ -105,6 +108,7 @@ private enum class AuthSubView {
  * - Full-bleed gym lifestyle backdrop fading smoothly into pure black
  * - Top centered horizontal dumbbell logo + bold IRONLOG wordmark
  * - Interactive 4-slide floating phone preview carousel (Social Feed, Log Workout, Progress, Routines)
+ * - White "Sign up with Google" button (Jetpack Credential Manager + Firebase Auth)
  * - White "Sign up with Email" button
  * - "Already have account? Log in" footer
  */
@@ -113,13 +117,58 @@ fun AuthScreen(
     onStartOnboarding: (suggestedName: String) -> Unit,
     onLoginCompletedDirect: (suggestedName: String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     var subView by remember { mutableStateOf(AuthSubView.WELCOME) }
+    var isGoogleLoading by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+
+    fun launchGoogleAuth(goDirectlyToApp: Boolean) {
+        if (isGoogleLoading) return
+        isGoogleLoading = true
+        authError = null
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = {
+                isGoogleLoading = false
+                val user = getFirebaseAuthOrNull(context)?.currentUser
+                val suggested = user?.displayName?.takeIf { it.isNotBlank() }
+                    ?: user?.email?.substringBefore("@")
+                    ?: ""
+                if (goDirectlyToApp) {
+                    onLoginCompletedDirect(suggested)
+                } else {
+                    onStartOnboarding(suggested)
+                }
+            },
+            onAuthError = { msg ->
+                isGoogleLoading = false
+                authError = msg
+            },
+            onAuthCancelled = {
+                isGoogleLoading = false
+            },
+            scope = scope,
+        )
+    }
 
     when (subView) {
         AuthSubView.WELCOME -> {
             HevyWelcomeLanding(
-                onSignUpWithEmail = { subView = AuthSubView.SIGN_UP_EMAIL },
-                onOpenLogin = { subView = AuthSubView.LOG_IN },
+                isGoogleLoading = isGoogleLoading,
+                authError = authError,
+                onSignUpWithGoogle = { launchGoogleAuth(goDirectlyToApp = false) },
+                onSignUpWithEmail = {
+                    authError = null
+                    subView = AuthSubView.SIGN_UP_EMAIL
+                },
+                onOpenLogin = {
+                    authError = null
+                    subView = AuthSubView.LOG_IN
+                },
             )
         }
 
@@ -127,7 +176,13 @@ fun AuthScreen(
             BackHandler { subView = AuthSubView.WELCOME }
             HevyEmailAuthScreen(
                 isSignUp = true,
-                onBack = { subView = AuthSubView.WELCOME },
+                isGoogleLoading = isGoogleLoading,
+                authError = authError,
+                onBack = {
+                    authError = null
+                    subView = AuthSubView.WELCOME
+                },
+                onContinueWithGoogle = { launchGoogleAuth(goDirectlyToApp = false) },
                 onSubmitEmail = { email, _ ->
                     val suggested = email.substringBefore("@")
                         .lowercase()
@@ -142,7 +197,13 @@ fun AuthScreen(
             BackHandler { subView = AuthSubView.WELCOME }
             HevyEmailAuthScreen(
                 isSignUp = false,
-                onBack = { subView = AuthSubView.WELCOME },
+                isGoogleLoading = isGoogleLoading,
+                authError = authError,
+                onBack = {
+                    authError = null
+                    subView = AuthSubView.WELCOME
+                },
+                onContinueWithGoogle = { launchGoogleAuth(goDirectlyToApp = true) },
                 onSubmitEmail = { email, _ ->
                     val suggested = email.substringBefore("@")
                         .lowercase()
@@ -157,6 +218,9 @@ fun AuthScreen(
 
 @Composable
 private fun HevyWelcomeLanding(
+    isGoogleLoading: Boolean,
+    authError: String?,
+    onSignUpWithGoogle: () -> Unit,
     onSignUpWithEmail: () -> Unit,
     onOpenLogin: () -> Unit,
 ) {
@@ -321,7 +385,7 @@ private fun HevyWelcomeLanding(
                 }
             }
 
-            // Bottom Hevy Auth Buttons ("Sign up with Email" / "Already have account? Log in")
+            // Bottom Hevy Auth Buttons ("Sign up with Google" / "Sign up with Email" / "Log in")
             Column(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
@@ -330,6 +394,30 @@ private fun HevyWelcomeLanding(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (!authError.isNullOrBlank()) {
+                    Surface(
+                        color = Color(0xFF2D1215),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = authError,
+                            color = Color(0xFFFCA5A5),
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+
+                // White "Sign up with Google" button (Jetpack Credential Manager)
+                GoogleAuthActionButton(
+                    label = "Sign up with Google",
+                    isLoading = isGoogleLoading,
+                    onClick = onSignUpWithGoogle,
+                    modifier = Modifier.testTag("google_sign_in_button"),
+                )
+
                 // White "Sign up with Email" button
                 Surface(
                     color = Color.White,
@@ -338,7 +426,7 @@ private fun HevyWelcomeLanding(
                         .fillMaxWidth()
                         .height(50.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable { onSignUpWithEmail() }
+                        .clickable(enabled = !isGoogleLoading) { onSignUpWithEmail() }
                         .testTag("email_sign_up_button"),
                 ) {
                     Box(
@@ -835,11 +923,14 @@ private fun MiniStatCol(label: String, value: String, valueColor: Color) {
     }
 }
 
-/** Dark Hevy-styled Email Sign Up / Log In screen */
+/** Dark Hevy-styled Email Sign Up / Log In screen with Google Sign-In option */
 @Composable
 private fun HevyEmailAuthScreen(
     isSignUp: Boolean,
+    isGoogleLoading: Boolean,
+    authError: String?,
     onBack: () -> Unit,
+    onContinueWithGoogle: () -> Unit,
     onSubmitEmail: (email: String, password: String) -> Unit,
     onContinueWithoutAccount: () -> Unit,
 ) {
@@ -888,7 +979,25 @@ private fun HevyEmailAuthScreen(
                 Spacer(Modifier.size(48.dp))
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
+
+            if (!authError.isNullOrBlank()) {
+                Surface(
+                    color = Color(0xFF2D1215),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp),
+                ) {
+                    Text(
+                        text = authError,
+                        color = Color(0xFFFCA5A5),
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
 
             Text("Email", color = Color(0xFFB4B8C2), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(6.dp))
@@ -943,7 +1052,7 @@ private fun HevyEmailAuthScreen(
             Spacer(Modifier.height(22.dp))
             Button(
                 onClick = { onSubmitEmail(email.trim(), password) },
-                enabled = canSubmit,
+                enabled = canSubmit && !isGoogleLoading,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = HevyBlue,
@@ -961,6 +1070,25 @@ private fun HevyEmailAuthScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFF2A2D35))
+                Text("or", color = Color(0xFF8C919C), style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFF2A2D35))
+            }
+            Spacer(Modifier.height(18.dp))
+
+            GoogleAuthActionButton(
+                label = if (isSignUp) "Sign up with Google" else "Continue with Google",
+                isLoading = isGoogleLoading,
+                onClick = onContinueWithGoogle,
+                modifier = Modifier.testTag("email_screen_google_sign_in_button"),
+            )
 
             Spacer(Modifier.weight(1f))
 
@@ -981,5 +1109,110 @@ private fun HevyEmailAuthScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GoogleAuthActionButton(
+    label: String,
+    isLoading: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = Color.White,
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = !isLoading, onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.2.dp,
+                    color = HevyBlue,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .align(Alignment.Center),
+                )
+            } else {
+                GoogleMarkCanvas(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .align(Alignment.CenterStart),
+                )
+                Text(
+                    text = label,
+                    color = Color(0xFF141518),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoogleMarkCanvas(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeW = size.minDimension * 0.21f
+        val inset = strokeW / 2f
+        val arcSize = Size(size.width - strokeW, size.height - strokeW)
+        val topLeft = Offset(inset, inset)
+        // Red top arc
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -145f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt),
+        )
+        // Yellow left arc
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 145f,
+            sweepAngle = 70f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt),
+        )
+        // Green bottom arc
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 40f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt),
+        )
+        // Blue right arc + crossbar
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -10f,
+            sweepAngle = 55f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt),
+        )
+        val midY = size.height * 0.5f
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.52f, midY),
+            end = Offset(size.width - inset * 0.35f, midY),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Butt,
+        )
     }
 }
