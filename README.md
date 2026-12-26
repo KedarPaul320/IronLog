@@ -186,10 +186,12 @@ The workflow works immediately with **zero secrets** (building an offline-first 
 
 | Secret Name | Purpose |
 | :--- | :--- |
-| `KEYSTORE_BASE64` | Base64-encoded `.jks` signing keystore (`keyAlias = "upload"`) |
-| `STORE_PASSWORD` | Keystore password |
-| `KEY_PASSWORD` | Upload key password |
-| `GOOGLE_SERVICES_JSON_BASE64` | *(Optional)* Base64-encoded `app/google-services.json` for Google Sign-In & Firestore sync |
+| `GOOGLE_SERVICES_JSON_BASE64` | Base64-encoded `app/google-services.json` (required for Google Sign-In & Firebase) |
+| `FIRESTORE_DATABASE_ID` | Named Firestore database ID from `firebase_applet_config.xml` |
+| `DEBUG_KEYSTORE_BASE64` | *(Quickest)* Base64-encoded registered `debug.keystore` matching your Firebase SHA-1 |
+| `KEYSTORE_BASE64` | *(Production)* Base64-encoded release `.jks` keystore (`keyAlias = "upload"`) |
+| `STORE_PASSWORD` | Release keystore password (paired with `KEYSTORE_BASE64`) |
+| `KEY_PASSWORD` | Upload key password (paired with `KEYSTORE_BASE64`) |
 
 ### 2. Optional: Enable Firebase Cloud Sync
 
