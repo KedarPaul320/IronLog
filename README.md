@@ -10,6 +10,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3** — engine
 
 <br />
 
+[![GitHub Release](https://img.shields.io/github/v/release/KedarPaul320/IronLog?style=for-the-badge&color=1A84FF&label=Download%20APK)](https://github.com/KedarPaul320/IronLog/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-1A84FF?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![Android](https://img.shields.io/badge/Android-API%2024%2B-3DDC84?style=for-the-badge&logo=android&logoColor=black)](https://developer.android.com/)
@@ -64,6 +65,9 @@ Data Layer (IronLogDataSource)
 
 ```text
 .
+├── .github/
+│   └── workflows/
+│       └── release.yml                      # Automated APK build & GitHub Release workflow
 ├── app/
 │   ├── build.gradle.kts                     # Module build config & dependencies
 │   └── src/
@@ -150,11 +154,42 @@ Data Layer (IronLogDataSource)
 ### 1. Clone & Open
 
 ```bash
-git clone https://github.com/<your-username>/ironlog.git
-cd ironlog
+git clone https://github.com/KedarPaul320/IronLog.git
+cd IronLog
 ```
 
 Open the project in Android Studio and let Gradle sync via `gradle/libs.versions.toml`.
+
+---
+
+## Releasing via GitHub Releases
+
+IronLog includes an automated GitHub Actions workflow (`.github/workflows/release.yml`) that builds an installable Android `.apk` + SHA-256 checksum and publishes it directly to **GitHub Releases**.
+
+### Option A — 1-Click Release from GitHub (No Terminal Required)
+
+1. Open the **Actions** tab in [`KedarPaul320/IronLog`](https://github.com/KedarPaul320/IronLog/actions).
+2. Select **Build & Release Android APK** → click **Run workflow**.
+3. Enter a version tag (e.g. `v1.0.0`) and optional release notes, then click **Run workflow**.
+4. Once finished (~3 minutes), share `https://github.com/KedarPaul320/IronLog/releases/latest` with your friends so they can download and install the APK directly on Android.
+
+### Option B — Tag-Triggered Release
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+### Optional GitHub Secrets (for Signed Production APKs & Cloud Sync)
+
+The workflow works immediately with **zero secrets** (building an offline-first installable APK). To enable permanent release signing (so friends can update in place without reinstalling) and Firebase cloud sync, add these under **Settings → Secrets and variables → Actions**:
+
+| Secret Name | Purpose |
+| :--- | :--- |
+| `KEYSTORE_BASE64` | Base64-encoded `.jks` signing keystore (`keyAlias = "upload"`) |
+| `STORE_PASSWORD` | Keystore password |
+| `KEY_PASSWORD` | Upload key password |
+| `GOOGLE_SERVICES_JSON_BASE64` | *(Optional)* Base64-encoded `app/google-services.json` for Google Sign-In & Firestore sync |
 
 ### 2. Optional: Enable Firebase Cloud Sync
 

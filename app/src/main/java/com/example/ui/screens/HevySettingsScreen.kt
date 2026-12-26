@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
@@ -34,9 +36,11 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,14 +68,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.model.MeasurementUnit
 import com.example.data.model.Routine
 import com.example.data.model.WeightUnit
 import com.example.data.model.WorkoutLog
+import com.example.data.updates.GitHubReleaseChecker
+import com.example.data.updates.UpdateCheckResult
 import com.example.domain.AnalyticsEngine
 import com.example.ui.components.HevyIcons
 import com.example.ui.theme.PrGold
 import com.example.ui.theme.SetCompletedGreen
+import kotlinx.coroutines.launch
 
 data class WorkoutSettingsPrefs(
     val restTimerVibration: Boolean = true,
@@ -91,6 +100,7 @@ private enum class SettingsSubPage {
     EXPORT,
     GETTING_STARTED,
     ROUTINE_HELP,
+    UPDATES,
 }
 
 /**
@@ -138,6 +148,7 @@ fun HevySettingsScreen(
         SettingsSubPage.EXPORT -> "Export Data"
         SettingsSubPage.GETTING_STARTED -> "How to get started"
         SettingsSubPage.ROUTINE_HELP -> "Routine Help"
+        SettingsSubPage.UPDATES -> "App Updates"
     }
 
     Scaffold(
@@ -318,6 +329,14 @@ fun HevySettingsScreen(
                                     label = "Routine Help",
                                     onClick = { subPage = SettingsSubPage.ROUTINE_HELP },
                                     modifier = Modifier.testTag("settings_routine_help_row"),
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                SettingsRow(
+                                    icon = Icons.Filled.SystemUpdate,
+                                    label = "App Updates (GitHub)",
+                                    trailingText = "v${BuildConfig.VERSION_NAME}",
+                                    onClick = { subPage = SettingsSubPage.UPDATES },
+                                    modifier = Modifier.testTag("settings_updates_row"),
                                 )
                             }
                         }
@@ -707,6 +726,167 @@ fun HevySettingsScreen(
                                         .height(48.dp),
                                 ) {
                                     Text("Back", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsSubPage.UPDATES -> {
+                        item {
+                            val scope = rememberCoroutineScope()
+                            var isChecking by remember { mutableStateOf(false) }
+                            var checkResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+
+                            fun openUrl(url: String) {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                GuideCard(
+                                    title = "Installed Version: v${BuildConfig.VERSION_NAME}",
+                                    body = "IronLog distributes Android APK builds via GitHub Releases (${GitHubReleaseChecker.REPO_OWNER}/${GitHubReleaseChecker.REPO_NAME}).",
+                                )
+
+                                Button(
+                                    onClick = {
+                                        if (!isChecking) {
+                                            isChecking = true
+                                            scope.launch {
+                                                checkResult = GitHubReleaseChecker.checkLatestRelease()
+                                                isChecking = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !isChecking,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("check_updates_button"),
+                                ) {
+                                    if (isChecking) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("Checking GitHub Releases…", fontWeight = FontWeight.SemiBold)
+                                    } else {
+                                        Icon(Icons.Filled.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Check for Updates", fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+
+                                when (val result = checkResult) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Update Available: ${result.release.tagName}",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                                if (result.release.releaseNotes.isNotBlank()) {
+                                                    Text(
+                                                        text = result.release.releaseNotes.take(400),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                Button(
+                                                    onClick = { openUrl(result.release.htmlUrl) },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(48.dp)
+                                                        .testTag("download_update_button"),
+                                                ) {
+                                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Download ${result.release.tagName} on GitHub", fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    is UpdateCheckResult.UpToDate -> {
+                                        Surface(
+                                            color = SetCompletedGreen.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.CheckCircle,
+                                                    contentDescription = null,
+                                                    tint = SetCompletedGreen,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                                Column {
+                                                    Text(
+                                                        text = "You're up to date!",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = SetCompletedGreen,
+                                                    )
+                                                    Text(
+                                                        text = "Latest GitHub release is ${result.latestTag}.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    is UpdateCheckResult.NoReleasesYet -> {
+                                        GuideCard(
+                                            title = "No GitHub Releases Published Yet",
+                                            body = "Push a version tag (like v1.0.0) or run the Build & Release workflow on GitHub to publish your first APK.",
+                                        )
+                                    }
+
+                                    is UpdateCheckResult.Error -> {
+                                        GuideCard(
+                                            title = "Update Check Failed",
+                                            body = result.message,
+                                        )
+                                    }
+
+                                    null -> Unit
+                                }
+
+                                Button(
+                                    onClick = { openUrl(GitHubReleaseChecker.RELEASES_PAGE_URL) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("open_github_releases_button"),
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Open GitHub Releases Page", fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
