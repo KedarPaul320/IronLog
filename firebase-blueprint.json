@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User lifting preferences and app configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Display name shown on profile" },
+        "weightUnit": { "type": "string", "enum": ["KG", "LBS"], "description": "Preferred weight unit" },
+        "distanceUnit": { "type": "string", "enum": ["KM", "MI"], "description": "Preferred distance unit" },
+        "measurementUnit": { "type": "string", "enum": ["CM", "IN"], "description": "Preferred body measurement unit" },
+        "defaultRestSeconds": { "type": "integer", "description": "Default rest timer duration in seconds" },
+        "rpeEnabled": { "type": "boolean", "description": "Whether RPE column is shown in active workout logger" },
+        "seededDefaults": { "type": "boolean", "description": "Whether starter 6-day split routines have been seeded" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "displayName", "weightUnit", "distanceUnit", "measurementUnit", "defaultRestSeconds", "rpeEnabled", "seededDefaults", "createdAt", "updatedAt"]
+    },
+    "RoutineFolder": {
+      "title": "RoutineFolder",
+      "description": "Folder grouping workout routines such as a 6-day PPL split.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Folder title" },
+        "sortOrder": { "type": "integer", "description": "Display ordering index" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "name", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Routine": {
+      "title": "Routine",
+      "description": "Unlimited reusable workout routine template with ordered exercises, supersets, rest timers, and target sets.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "folderId": { "type": "string", "description": "Optional parent folder document ID or empty string" },
+        "title": { "type": "string", "description": "Routine title" },
+        "notes": { "type": "string", "description": "Routine notes" },
+        "dayTag": { "type": "string", "description": "Optional day label such as Mon or Day 1" },
+        "sortOrder": { "type": "integer", "description": "Ordering within folder" },
+        "exercises": { "type": "array", "description": "Bounded list of planned exercises with sets" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "folderId", "title", "notes", "dayTag", "sortOrder", "exercises", "createdAt", "updatedAt"]
+    },
+    "WorkoutLog": {
+      "title": "WorkoutLog",
+      "description": "Completed workout session with logged sets, volume, PR count, duration, and muscles worked.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "title": { "type": "string", "description": "Workout title" },
+        "routineId": { "type": "string", "description": "Source routine ID or empty string" },
+        "notes": { "type": "string", "description": "Session notes" },
+        "startedAtEpochMs": { "type": "integer", "description": "Epoch milliseconds when session started" },
+        "durationSeconds": { "type": "integer", "description": "Total workout duration in seconds" },
+        "totalVolumeKg": { "type": "number", "description": "Total completed volume in kilograms" },
+        "totalSets": { "type": "integer", "description": "Total completed sets" },
+        "totalReps": { "type": "integer", "description": "Total completed reps" },
+        "prCount": { "type": "integer", "description": "Number of personal records set" },
+        "muscleGroups": { "type": "array", "description": "Distinct muscle groups worked" },
+        "exercises": { "type": "array", "description": "Bounded list of logged exercises and sets" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "title", "routineId", "notes", "startedAtEpochMs", "durationSeconds", "totalVolumeKg", "totalSets", "totalReps", "prCount", "muscleGroups", "exercises", "createdAt", "updatedAt"]
+    },
+    "CustomExercise": {
+      "title": "CustomExercise",
+      "description": "Unlimited user-created custom exercise definition.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "name": { "type": "string", "description": "Exercise name" },
+        "muscleGroup": { "type": "string", "description": "Primary target muscle group" },
+        "secondaryMuscles": { "type": "array", "description": "Secondary muscle groups" },
+        "equipment": { "type": "string", "description": "Equipment category" },
+        "exerciseType": { "type": "string", "enum": ["WEIGHT_REPS", "BODYWEIGHT_REPS", "DURATION", "DISTANCE_DURATION"], "description": "Tracking mode" },
+        "instructions": { "type": "string", "description": "Optional form cues or notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "name", "muscleGroup", "secondaryMuscles", "equipment", "exerciseType", "instructions", "createdAt", "updatedAt"]
+    },
+    "BodyMeasurement": {
+      "title": "BodyMeasurement",
+      "description": "Bodyweight, body fat percentage, and circumference log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "recordedAtEpochMs": { "type": "integer", "description": "Epoch milliseconds for measurement date" },
+        "bodyWeightKg": { "type": "number", "description": "Body weight in kilograms" },
+        "bodyFatPercent": { "type": "number", "description": "Body fat percentage" },
+        "chestCm": { "type": "number", "description": "Chest circumference in cm" },
+        "waistCm": { "type": "number", "description": "Waist circumference in cm" },
+        "hipsCm": { "type": "number", "description": "Hips circumference in cm" },
+        "leftArmCm": { "type": "number", "description": "Left arm circumference in cm" },
+        "rightArmCm": { "type": "number", "description": "Right arm circumference in cm" },
+        "leftThighCm": { "type": "number", "description": "Left thigh circumference in cm" },
+        "rightThighCm": { "type": "number", "description": "Right thigh circumference in cm" },
+        "shouldersCm": { "type": "number", "description": "Shoulders circumference in cm" },
+        "notes": { "type": "string", "description": "Optional measurement notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "recordedAtEpochMs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user's profile and lifting preferences."
+    },
+    "/users/{userId}/routineFolders/{folderId}": {
+      "schema": { "$ref": "#/entities/RoutineFolder" },
+      "description": "User's routine folders for organizing training splits."
+    },
+    "/users/{userId}/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/Routine" },
+      "description": "User's unlimited workout routine templates."
+    },
+    "/users/{userId}/workouts/{workoutId}": {
+      "schema": { "$ref": "#/entities/WorkoutLog" },
+      "description": "User's unlimited completed workout history."
+    },
+    "/users/{userId}/customExercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/CustomExercise" },
+      "description": "User's unlimited custom exercises."
+    },
+    "/users/{userId}/measurements/{measurementId}": {
+      "schema": { "$ref": "#/entities/BodyMeasurement" },
+      "description": "User's unlimited body measurement history."
+    }
+  }
+}

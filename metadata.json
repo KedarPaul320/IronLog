@@ -1,0 +1,6 @@
+{
+  "name": "IronLog",
+  "description": "Unlimited workout tracker and routine planner inspired by Hevy with unlimited routines, custom exercises, live set logging, rest timers, plate and warm-up calculators, body measurements, and all-time analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

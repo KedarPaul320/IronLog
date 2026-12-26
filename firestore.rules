@@ -1,0 +1,293 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.weightUnit is string && data.weightUnit.size() <= 8 && (data.weightUnit == 'KG' || data.weightUnit == 'LBS') &&
+             data.distanceUnit is string && data.distanceUnit.size() <= 8 && (data.distanceUnit == 'KM' || data.distanceUnit == 'MI') &&
+             data.measurementUnit is string && data.measurementUnit.size() <= 8 && (data.measurementUnit == 'CM' || data.measurementUnit == 'IN') &&
+             data.defaultRestSeconds is int && data.defaultRestSeconds >= 15 && data.defaultRestSeconds <= 600 &&
+             data.rpeEnabled is bool &&
+             data.seededDefaults is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoutineFolder(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRoutine(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.folderId is string && data.folderId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.dayTag is string && data.dayTag.size() <= 24 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             data.exercises is list && data.exercises.size() <= 40 &&
+             (data.exercises.size() == 0 || data.exercises[0] is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkoutLog(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.routineId is string && data.routineId.size() <= 128 &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.startedAtEpochMs is int && data.startedAtEpochMs >= 0 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400 &&
+             data.totalVolumeKg is number && data.totalVolumeKg >= 0 && data.totalVolumeKg <= 10000000 &&
+             data.totalSets is int && data.totalSets >= 0 && data.totalSets <= 500 &&
+             data.totalReps is int && data.totalReps >= 0 && data.totalReps <= 10000 &&
+             data.prCount is int && data.prCount >= 0 && data.prCount <= 100 &&
+             data.muscleGroups is list && data.muscleGroups.size() <= 20 &&
+             (data.muscleGroups.size() == 0 || data.muscleGroups[0] is string) &&
+             data.exercises is list && data.exercises.size() <= 40 &&
+             (data.exercises.size() == 0 || data.exercises[0] is map) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomExercise(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.muscleGroup is string && data.muscleGroup.size() >= 1 && data.muscleGroup.size() <= 40 &&
+             data.secondaryMuscles is list && data.secondaryMuscles.size() <= 6 &&
+             (data.secondaryMuscles.size() == 0 || data.secondaryMuscles[0] is string) &&
+             data.equipment is string && data.equipment.size() >= 1 && data.equipment.size() <= 40 &&
+             data.exerciseType is string && data.exerciseType.size() <= 30 &&
+             (data.exerciseType == 'WEIGHT_REPS' || data.exerciseType == 'BODYWEIGHT_REPS' ||
+              data.exerciseType == 'DURATION' || data.exerciseType == 'DISTANCE_DURATION') &&
+             data.instructions is string && data.instructions.size() <= 500 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOptionalPositiveNumber(data, field, maxVal) {
+      return !(field in data) || data[field] == null ||
+             (data[field] is number && data[field] >= 0 && data[field] <= maxVal);
+    }
+
+    function isValidBodyMeasurement(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.recordedAtEpochMs is int && data.recordedAtEpochMs >= 0 &&
+             isValidOptionalPositiveNumber(data, 'bodyWeightKg', 500) &&
+             isValidOptionalPositiveNumber(data, 'bodyFatPercent', 100) &&
+             isValidOptionalPositiveNumber(data, 'chestCm', 300) &&
+             isValidOptionalPositiveNumber(data, 'waistCm', 300) &&
+             isValidOptionalPositiveNumber(data, 'hipsCm', 300) &&
+             isValidOptionalPositiveNumber(data, 'leftArmCm', 150) &&
+             isValidOptionalPositiveNumber(data, 'rightArmCm', 150) &&
+             isValidOptionalPositiveNumber(data, 'leftThighCm', 150) &&
+             isValidOptionalPositiveNumber(data, 'rightThighCm', 150) &&
+             isValidOptionalPositiveNumber(data, 'shouldersCm', 300) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'weightUnit', 'distanceUnit',
+                         'measurementUnit', 'defaultRestSeconds', 'rpeEnabled',
+                         'seededDefaults', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'weightUnit', 'distanceUnit',
+                         'measurementUnit', 'defaultRestSeconds', 'rpeEnabled',
+                         'seededDefaults', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'weightUnit', 'distanceUnit', 'measurementUnit',
+                         'defaultRestSeconds', 'rpeEnabled', 'seededDefaults', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /routineFolders/{folderId} {
+        allow get: if isOwner(userId) && isValidId(folderId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(folderId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         isValidRoutineFolder(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(folderId) &&
+                         isValidRoutineFolder(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sortOrder', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(folderId);
+      }
+
+      match /routines/{routineId} {
+        allow get: if isOwner(userId) && isValidId(routineId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(routineId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'folderId', 'title', 'notes', 'dayTag',
+                           'sortOrder', 'exercises', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'folderId', 'title', 'notes', 'dayTag',
+                           'sortOrder', 'exercises', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidRoutine(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(routineId) &&
+                         isValidRoutine(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'folderId', 'title', 'notes', 'dayTag', 'sortOrder', 'exercises', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(routineId);
+      }
+
+      match /workouts/{workoutId} {
+        allow get: if isOwner(userId) && isValidId(workoutId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(workoutId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'routineId', 'notes', 'startedAtEpochMs',
+                           'durationSeconds', 'totalVolumeKg', 'totalSets', 'totalReps',
+                           'prCount', 'muscleGroups', 'exercises', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'routineId', 'notes', 'startedAtEpochMs',
+                           'durationSeconds', 'totalVolumeKg', 'totalSets', 'totalReps',
+                           'prCount', 'muscleGroups', 'exercises', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWorkoutLog(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(workoutId) &&
+                         isValidWorkoutLog(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'notes', 'durationSeconds', 'totalVolumeKg',
+                           'totalSets', 'totalReps', 'prCount', 'muscleGroups',
+                           'exercises', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(workoutId);
+      }
+
+      match /customExercises/{exerciseId} {
+        allow get: if isOwner(userId) && isValidId(exerciseId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(exerciseId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'muscleGroup', 'secondaryMuscles',
+                           'equipment', 'exerciseType', 'instructions', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'muscleGroup', 'secondaryMuscles',
+                           'equipment', 'exerciseType', 'instructions', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCustomExercise(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(exerciseId) &&
+                         isValidCustomExercise(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'muscleGroup', 'secondaryMuscles', 'equipment',
+                           'exerciseType', 'instructions', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(exerciseId);
+      }
+
+      match /measurements/{measurementId} {
+        allow get: if isOwner(userId) && isValidId(measurementId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(measurementId) &&
+                         incoming().keys().hasAll(['userId', 'recordedAtEpochMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'recordedAtEpochMs', 'bodyWeightKg', 'bodyFatPercent',
+                           'chestCm', 'waistCm', 'hipsCm', 'leftArmCm', 'rightArmCm',
+                           'leftThighCm', 'rightThighCm', 'shouldersCm', 'notes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidBodyMeasurement(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(measurementId) &&
+                         isValidBodyMeasurement(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'recordedAtEpochMs', 'bodyWeightKg', 'bodyFatPercent',
+                           'chestCm', 'waistCm', 'hipsCm', 'leftArmCm', 'rightArmCm',
+                           'leftThighCm', 'rightThighCm', 'shouldersCm', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(measurementId);
+      }
+    }
+  }
+}

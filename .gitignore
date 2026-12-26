@@ -1,0 +1,45 @@
+# Built application files
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Gradle & Kotlin build caches
+.gradle/
+.kotlin/
+/build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE & OS files
+*.iml
+/.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# Local configuration, secrets & signing keys
+local.properties
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+debug.keystore
+debug.keystore.base64
+app/google-services.json
+app/src/main/res/values/firebase_applet_config.xml
+
+# Platform scratch, build outputs, logs & chat media
+.aistudio/
+.build-outputs/
+.android-preview/
+public/
+*-debug.log
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
