@@ -28,6 +28,7 @@ import com.example.data.repository.IronLogDataSource
 import com.example.domain.AnalyticsEngine
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -40,28 +41,39 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class IronLogViewModel(
     private val repository: IronLogDataSource,
     val currentUserId: String,
-    googleDisplayName: String?,
+    private val googleDisplayName: String?,
 ) : ViewModel() {
 
-    private fun <T> Flow<T>.toUiStateFlow(label: String): StateFlow<UiState<T>> =
-        this.map<T, UiState<T>> { UiState.Success(it) }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                Log.w(TAG, "Error observing $label", rootError)
-                emit(UiState.Error(rootError.message ?: "Failed to load $label"))
+    private val syncRetryTrigger = MutableStateFlow(0)
+
+    private fun <T> observeWithRetry(
+        label: String,
+        source: () -> Flow<T>,
+    ): StateFlow<UiState<T>> =
+        syncRetryTrigger
+            .flatMapLatest {
+                source()
+                    .map<T, UiState<T>> { UiState.Success(it) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        Log.w(TAG, "Error observing $label", rootError)
+                        emit(UiState.Error(rootError.message ?: "Failed to load $label"))
+                    }
             }
             .stateIn(
                 scope = viewModelScope,
@@ -70,22 +82,22 @@ class IronLogViewModel(
             )
 
     val profileState: StateFlow<UiState<UserProfile?>> =
-        repository.observeProfile(currentUserId).toUiStateFlow("profile")
+        observeWithRetry("profile") { repository.observeProfile(currentUserId) }
 
     val foldersState: StateFlow<UiState<List<RoutineFolder>>> =
-        repository.observeRoutineFolders(currentUserId).toUiStateFlow("routine folders")
+        observeWithRetry("routine folders") { repository.observeRoutineFolders(currentUserId) }
 
     val routinesState: StateFlow<UiState<List<Routine>>> =
-        repository.observeRoutines(currentUserId).toUiStateFlow("routines")
+        observeWithRetry("routines") { repository.observeRoutines(currentUserId) }
 
     val workoutsState: StateFlow<UiState<List<WorkoutLog>>> =
-        repository.observeWorkouts(currentUserId).toUiStateFlow("workouts")
+        observeWithRetry("workouts") { repository.observeWorkouts(currentUserId) }
 
     val customExercisesState: StateFlow<UiState<List<CustomExercise>>> =
-        repository.observeCustomExercises(currentUserId).toUiStateFlow("custom exercises")
+        observeWithRetry("custom exercises") { repository.observeCustomExercises(currentUserId) }
 
     val measurementsState: StateFlow<UiState<List<BodyMeasurement>>> =
-        repository.observeMeasurements(currentUserId).toUiStateFlow("measurements")
+        observeWithRetry("measurements") { repository.observeMeasurements(currentUserId) }
 
     val allExercises: StateFlow<List<ExerciseCatalogItem>> = customExercisesState
         .map { state ->
@@ -141,6 +153,17 @@ class IronLogViewModel(
             val res = repository.ensureProfileAndSeedSixDaySplit(currentUserId, googleDisplayName)
             res.onFailure { err ->
                 _snackbarEvents.tryEmit(err.localizedMessage ?: "Failed to initialize profile")
+            }
+        }
+    }
+
+    fun retrySync() {
+        viewModelScope.launch {
+            repository.refreshAuthToken(currentUserId)
+            syncRetryTrigger.update { it + 1 }
+            val res = repository.ensureProfileAndSeedSixDaySplit(currentUserId, googleDisplayName)
+            res.onFailure { err ->
+                _snackbarEvents.tryEmit(err.localizedMessage ?: "Failed to sync cloud data")
             }
         }
     }

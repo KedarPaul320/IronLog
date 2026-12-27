@@ -13,11 +13,32 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
+    val resolvedVersionName = (project.findProperty("appVersionName") as? String)
+      ?.trim()
+      ?.removePrefix("v")
+      ?.removePrefix("V")
+      ?.takeIf { it.isNotEmpty() }
+      ?: "1.0.6"
+    val resolvedVersionCode = (project.findProperty("appVersionCode") as? String)
+      ?.trim()
+      ?.toIntOrNull()
+      ?.takeIf { it > 0 }
+      ?: run {
+        val parts = resolvedVersionName
+          .substringBefore("-")
+          .split(".")
+          .map { seg -> seg.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        val major = parts.getOrElse(0) { 1 }
+        val minor = parts.getOrElse(1) { 0 }.coerceIn(0, 99)
+        val patch = parts.getOrElse(2) { 0 }.coerceIn(0, 99)
+        (major * 10000 + minor * 100 + patch).coerceAtLeast(1)
+      }
+
     applicationId = "com.aistudio.ironlog.kvxrmp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -67,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -129,6 +130,7 @@ fun HevySettingsScreen(
     darkThemeEnabled: Boolean,
     workoutPrefs: WorkoutSettingsPrefs,
     isSignedIn: Boolean,
+    cloudSyncStatusLabel: String? = null,
     workouts: List<WorkoutLog>,
     routines: List<Routine>,
     onUpdateDisplayName: (String) -> Unit,
@@ -139,6 +141,7 @@ fun HevySettingsScreen(
     onUpdateWorkoutPrefs: (WorkoutSettingsPrefs) -> Unit,
     onToggleDarkTheme: (Boolean) -> Unit,
     onSignInWithGoogle: () -> Unit,
+    onRetrySync: () -> Unit = {},
     onSignOut: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -300,8 +303,14 @@ fun HevySettingsScreen(
                                 SettingsRow(
                                     icon = Icons.Filled.CloudSync,
                                     label = "Cloud Sync (Google)",
-                                    trailingText = if (isSignedIn) "Synced" else "Sign in",
-                                    onClick = { if (!isSignedIn) onSignInWithGoogle() },
+                                    trailingText = cloudSyncStatusLabel ?: if (isSignedIn) "Synced" else "Sign in",
+                                    onClick = {
+                                        if (!isSignedIn) {
+                                            onSignInWithGoogle()
+                                        } else if (cloudSyncStatusLabel != null && cloudSyncStatusLabel != "Synced") {
+                                            onRetrySync()
+                                        }
+                                    },
                                     modifier = Modifier.testTag("settings_cloud_sync_row"),
                                 )
                             }
@@ -796,6 +805,20 @@ fun HevySettingsScreen(
                             var isChecking by remember { mutableStateOf(false) }
                             var checkResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
 
+                            fun runUpdateCheck() {
+                                if (!isChecking) {
+                                    isChecking = true
+                                    scope.launch {
+                                        checkResult = GitHubReleaseChecker.checkLatestRelease()
+                                        isChecking = false
+                                    }
+                                }
+                            }
+
+                            LaunchedEffect(Unit) {
+                                runUpdateCheck()
+                            }
+
                             fun openUrl(url: String) {
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -805,19 +828,11 @@ fun HevySettingsScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 GuideCard(
                                     title = "Installed Version: v${BuildConfig.VERSION_NAME}",
-                                    body = "IronLog distributes Android APK builds via GitHub Releases (${GitHubReleaseChecker.REPO_OWNER}/${GitHubReleaseChecker.REPO_NAME}).",
+                                    body = "IronLog checks GitHub Releases (${GitHubReleaseChecker.REPO_OWNER}/${GitHubReleaseChecker.REPO_NAME}) automatically to tell you if you're on the latest version.",
                                 )
 
                                 Button(
-                                    onClick = {
-                                        if (!isChecking) {
-                                            isChecking = true
-                                            scope.launch {
-                                                checkResult = GitHubReleaseChecker.checkLatestRelease()
-                                                isChecking = false
-                                            }
-                                        }
-                                    },
+                                    onClick = { runUpdateCheck() },
                                     enabled = !isChecking,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
@@ -842,6 +857,9 @@ fun HevySettingsScreen(
 
                                 when (val result = checkResult) {
                                     is UpdateCheckResult.UpdateAvailable -> {
+                                        val cleanNotes = remember(result.release.releaseNotes) {
+                                            GitHubReleaseChecker.formatReleaseNotes(result.release.releaseNotes)
+                                        }
                                         Surface(
                                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                             shape = RoundedCornerShape(12.dp),
@@ -852,14 +870,20 @@ fun HevySettingsScreen(
                                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 Text(
-                                                    text = "Update Available: ${result.release.tagName}",
+                                                    text = "New version available: ${result.release.tagName}",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary,
                                                 )
-                                                if (result.release.releaseNotes.isNotBlank()) {
+                                                Text(
+                                                    text = "Installed: v${result.currentVersion}  →  Latest: ${result.release.tagName}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                                if (cleanNotes.isNotBlank()) {
                                                     Text(
-                                                        text = result.release.releaseNotes.take(400),
+                                                        text = cleanNotes,
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -899,13 +923,13 @@ fun HevySettingsScreen(
                                                 )
                                                 Column {
                                                     Text(
-                                                        text = "You're up to date!",
+                                                        text = "You're on the latest version (v${result.currentVersion})",
                                                         style = MaterialTheme.typography.titleSmall,
                                                         fontWeight = FontWeight.Bold,
                                                         color = SetCompletedGreen,
                                                     )
                                                     Text(
-                                                        text = "Latest GitHub release is ${result.latestTag}.",
+                                                        text = "Latest GitHub release: ${result.latestTag}.",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
@@ -917,7 +941,7 @@ fun HevySettingsScreen(
                                     is UpdateCheckResult.NoReleasesYet -> {
                                         GuideCard(
                                             title = "No GitHub Releases Published Yet",
-                                            body = "Push a version tag (like v1.0.0) or run the Build & Release workflow on GitHub to publish your first APK.",
+                                            body = "Push a version tag (like v1.0.7) or run the Build & Release workflow on GitHub to publish an APK.",
                                         )
                                     }
 

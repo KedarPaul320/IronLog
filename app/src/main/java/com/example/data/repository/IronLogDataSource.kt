@@ -19,6 +19,7 @@ interface IronLogDataSource {
     fun observeCustomExercises(userId: String): Flow<List<CustomExercise>>
     fun observeMeasurements(userId: String): Flow<List<BodyMeasurement>>
 
+    suspend fun refreshAuthToken(userId: String): Result<Unit> = Result.success(Unit)
     suspend fun ensureProfileAndSeedSixDaySplit(userId: String, googleDisplayName: String?): Result<Unit>
     suspend fun installSixDayPplTemplate(userId: String): Result<Unit>
 

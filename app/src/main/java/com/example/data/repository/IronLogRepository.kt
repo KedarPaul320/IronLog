@@ -50,10 +50,33 @@ class IronLogRepository(
         return uid
     }
 
+    private suspend fun awaitUserToken(
+        expectedUserId: String,
+        forceRefresh: Boolean = false,
+    ): String {
+        val user = auth.currentUser
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+        check(user.uid == expectedUserId) { "Signed-in user changed; refusing cross-user operation." }
+        runCatching { user.getIdToken(forceRefresh).await() }
+        return user.uid
+    }
+
+    override suspend fun refreshAuthToken(userId: String): Result<Unit> = try {
+        val user = auth.currentUser
+            ?: return Result.failure(IllegalStateException("Not signed in."))
+        check(user.uid == userId) { "Signed-in user changed; refusing cross-user operation." }
+        user.getIdToken(true).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
     private fun userDoc(uid: String) = db.collection("users").document(uid)
 
     override fun observeProfile(userId: String): Flow<UserProfile?> = flow {
-        requireUserId(userId)
+        awaitUserToken(userId)
         val path = "users/$userId"
         emitAll(
             userDoc(userId)
@@ -74,7 +97,7 @@ class IronLogRepository(
     }
 
     override fun observeRoutineFolders(userId: String): Flow<List<RoutineFolder>> = flow {
-        requireUserId(userId)
+        awaitUserToken(userId)
         val path = "users/$userId/routineFolders"
         emitAll(
             userDoc(userId).collection("routineFolders")
@@ -94,7 +117,7 @@ class IronLogRepository(
     }
 
     override fun observeRoutines(userId: String): Flow<List<Routine>> = flow {
-        requireUserId(userId)
+        awaitUserToken(userId)
         val path = "users/$userId/routines"
         emitAll(
             userDoc(userId).collection("routines")
@@ -114,7 +137,7 @@ class IronLogRepository(
     }
 
     override fun observeWorkouts(userId: String): Flow<List<WorkoutLog>> = flow {
-        requireUserId(userId)
+        awaitUserToken(userId)
         val path = "users/$userId/workouts"
         emitAll(
             userDoc(userId).collection("workouts")
@@ -134,7 +157,7 @@ class IronLogRepository(
     }
 
     override fun observeCustomExercises(userId: String): Flow<List<CustomExercise>> = flow {
-        requireUserId(userId)
+        awaitUserToken(userId)
         val path = "users/$userId/customExercises"
         emitAll(
             userDoc(userId).collection("customExercises")
@@ -153,7 +176,7 @@ class IronLogRepository(
     }
 
     override fun observeMeasurements(userId: String): Flow<List<BodyMeasurement>> = flow {
-        requireUserId(userId)
+        awaitUserToken(userId)
         val path = "users/$userId/measurements"
         emitAll(
             userDoc(userId).collection("measurements")
@@ -195,7 +218,7 @@ class IronLogRepository(
     override suspend fun ensureProfileAndSeedSixDaySplit(userId: String, googleDisplayName: String?): Result<Unit> {
         val path = "users/$userId"
         return try {
-            val uid = requireUserId(userId)
+            val uid = awaitUserToken(userId)
             val docRef = userDoc(uid)
             val snapshot = docRef.get().await()
             val safeName = (googleDisplayName?.trim()?.takeIf { it.isNotEmpty() } ?: "Athlete").take(60)

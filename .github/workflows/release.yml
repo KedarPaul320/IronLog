@@ -101,7 +101,7 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
             export KEYSTORE_PATH="$PWD/my-upload-key.jks"
-            $GRADLE_CMD :app:assembleRelease --no-daemon --stacktrace
+            $GRADLE_CMD :app:assembleRelease -PappVersionName="${TAG}" --no-daemon --stacktrace
             APK_SRC="app/build/outputs/apk/release/app-release.apk"
             APK_NAME="IronLog-${TAG}.apk"
             echo "build_mode=release" >> "$GITHUB_OUTPUT"
@@ -120,7 +120,7 @@ jobs:
                 -validity 10000 \
                 -dname "CN=IronLog Debug,O=IronLog,C=US"
             fi
-            $GRADLE_CMD :app:assembleDebug --no-daemon --stacktrace
+            $GRADLE_CMD :app:assembleDebug -PappVersionName="${TAG}" --no-daemon --stacktrace
             APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
             APK_NAME="IronLog-${TAG}-debug.apk"
             echo "build_mode=debug" >> "$GITHUB_OUTPUT"

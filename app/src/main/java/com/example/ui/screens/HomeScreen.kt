@@ -76,6 +76,7 @@ fun HomeScreen(
     onOpenCalendar: () -> Unit,
     onRepeatWorkout: (WorkoutLog) -> Unit,
     onDeleteWorkout: (String) -> Unit,
+    onRetrySync: () -> Unit = {},
     contentBottomPadding: PaddingValues = PaddingValues(bottom = 24.dp),
 ) {
     var inspectingWorkout by remember { mutableStateOf<WorkoutLog?>(null) }
@@ -210,12 +211,33 @@ fun HomeScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                text = workoutsState.message,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
+                            Column(
                                 modifier = Modifier.padding(16.dp),
-                            )
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    text = if (workoutsState.message.contains("PERMISSION_DENIED", ignoreCase = true)) {
+                                        "Cloud access was denied while loading your workouts. Tap Retry to refresh your session."
+                                    } else {
+                                        workoutsState.message
+                                    },
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Button(
+                                    onClick = onRetrySync,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = Color.White,
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("home_retry_sync_button"),
+                                ) {
+                                    Text("Retry", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
                     }
                 }

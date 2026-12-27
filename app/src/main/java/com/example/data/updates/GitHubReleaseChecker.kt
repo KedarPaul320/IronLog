@@ -106,6 +106,24 @@ object GitHubReleaseChecker {
         }
     }
 
+    fun formatReleaseNotes(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw.lines()
+            .map { line ->
+                val trimmed = line.trim()
+                when {
+                    trimmed.startsWith("#") -> trimmed.trimStart('#').trim()
+                    trimmed.startsWith(">") -> trimmed.trimStart('>').trim()
+                    else -> trimmed
+                }
+                    .replace("**", "")
+                    .replace("`", "")
+            }
+            .joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+    }
+
     internal fun isNewerVersion(latestTag: String, currentVersion: String): Boolean {
         val latestParts = parseVersionParts(latestTag)
         val currentParts = parseVersionParts(currentVersion)

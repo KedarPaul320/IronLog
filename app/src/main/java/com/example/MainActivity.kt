@@ -598,6 +598,15 @@ private fun IronLogAppShell(
         }
 
         SubDestination.Settings -> {
+            val allStreams = listOf(profileState, foldersState, routinesState, workoutsState)
+            val syncStatusLabel = when {
+                !isSignedIn -> "Sign in"
+                allStreams.any { it is UiState.Error && it.message.contains("PERMISSION_DENIED", ignoreCase = true) } ->
+                    "Denied · Tap to retry"
+                allStreams.any { it is UiState.Error } -> "Error · Tap to retry"
+                allStreams.any { it is UiState.Loading } -> "Syncing…"
+                else -> "Synced"
+            }
             HevySettingsScreen(
                 displayName = displayName,
                 weightUnit = weightUnit,
@@ -607,6 +616,7 @@ private fun IronLogAppShell(
                 darkThemeEnabled = darkThemeEnabled,
                 workoutPrefs = workoutPrefs,
                 isSignedIn = isSignedIn,
+                cloudSyncStatusLabel = syncStatusLabel,
                 workouts = workouts,
                 routines = routines,
                 onUpdateDisplayName = { viewModel.updateDisplayName(it) },
@@ -632,6 +642,12 @@ private fun IronLogAppShell(
                         },
                         scope = scope,
                     )
+                },
+                onRetrySync = {
+                    viewModel.retrySync()
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Refreshing Cloud Sync session…")
+                    }
                 },
                 onSignOut = {
                     subDestination = SubDestination.None
@@ -714,6 +730,10 @@ private fun IronLogAppShell(
                         measurements = measurements,
                         weightUnit = weightUnit,
                         isSignedIn = isSignedIn,
+                        googlePhotoUrl = remember(currentUserId, isSignedIn) {
+                            getFirebaseAuthOrNull(context)?.currentUser?.photoUrl?.toString()
+                                ?.replace("=s96-c", "=s256-c")
+                        },
                         routinesCount = routines.size,
                         contentBottomPadding = innerPadding,
                         onSelectTab = { selectedTab = it },
@@ -861,6 +881,7 @@ private fun MainTabBody(
                 onOpenCalendar = { onOpenSubDestination(SubDestination.Calendar) },
                 onRepeatWorkout = { viewModel.startWorkoutFromLog(it) },
                 onDeleteWorkout = { viewModel.deleteWorkout(it) },
+                onRetrySync = { viewModel.retrySync() },
                 contentBottomPadding = contentBottomPadding,
             )
         }
@@ -893,6 +914,7 @@ private fun MainTabBody(
                 onInstallSixDaySplit = { viewModel.installSixDayPplSplit() },
                 onOpenExploreExercises = { onOpenSubDestination(SubDestination.Explore) },
                 onOpenPlateCalculator = onOpenPlateCalculator,
+                onRetrySync = { viewModel.retrySync() },
                 contentBottomPadding = contentBottomPadding,
             )
         }

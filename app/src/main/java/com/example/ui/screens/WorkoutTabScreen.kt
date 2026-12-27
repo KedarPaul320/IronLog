@@ -88,6 +88,7 @@ fun WorkoutTabScreen(
     onInstallSixDaySplit: () -> Unit,
     onOpenExploreExercises: () -> Unit,
     onOpenPlateCalculator: () -> Unit,
+    onRetrySync: () -> Unit = {},
     contentBottomPadding: PaddingValues = PaddingValues(bottom = 24.dp),
 ) {
     var showCreateFolderDialog by remember { mutableStateOf(false) }
@@ -346,17 +347,39 @@ fun WorkoutTabScreen(
                 }
             } else if (routinesState is UiState.Error) {
                 item(key = "error") {
+                    val friendlyHint = if (routinesState.message.contains("PERMISSION_DENIED", ignoreCase = true)) {
+                        "Cloud access was denied while loading your routines. Tap Retry to refresh your session."
+                    } else {
+                        routinesState.message
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = routinesState.message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
+                        Column(
                             modifier = Modifier.padding(16.dp),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = friendlyHint,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Button(
+                                onClick = onRetrySync,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("workout_retry_sync_button"),
+                            ) {
+                                Text("Retry", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             } else {
