@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.drawable.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,9 +42,16 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import coil.request.repeatCount
+import com.example.data.catalog.ExerciseArtRegistry
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -130,9 +139,11 @@ private val GearMid = Color(0xFF555B66)
 private val GearLight = Color(0xFFA2A8B4)
 
 /**
- * Full-width animated Hevy-style exercise demonstration stage (matching recording 00:39–01:06):
- * - Crisp white stage with anatomically styled dark-outline figure + coral-red target muscle activation
- * - Smooth looping rep motion with top-right circular Pause/Play toggle button
+ * Full-width animated Hevy-style exercise demonstration stage:
+ * - Plays looping animated GIF demonstrations from `hasaneyldrm/exercises-dataset`
+ *   with instant Pause/Play control (`Animatable` stop/start or static thumbnail fallback).
+ * - Seamlessly falls back to the built-in anatomical Canvas rep animation while loading,
+ *   offline, or for custom exercises without a matching remote asset.
  */
 @Composable
 fun HevyExerciseMotionPlayer(
@@ -142,8 +153,24 @@ fun HevyExerciseMotionPlayer(
     height: Dp = 232.dp,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(context) {
+        ExerciseArtRegistry.ensureLoaded(context)
+    }
+    val mediaIndex by ExerciseArtRegistry.mediaIndex.collectAsStateWithLifecycle()
+    val mediaEntry = remember(exerciseName, mediaIndex) {
+        ExerciseArtRegistry.resolveEntry(exerciseName, mediaIndex)
+    }
+
     var isPlaying by remember { mutableStateOf(true) }
     var frozenPhase by remember { mutableFloatStateOf(0.35f) }
+    var gifAnimatable by remember(mediaEntry?.gifUrl) { mutableStateOf<Animatable?>(null) }
+    var gifFailed by remember(mediaEntry?.gifUrl) { mutableStateOf(false) }
+
+    LaunchedEffect(isPlaying, gifAnimatable) {
+        val anim = gifAnimatable ?: return@LaunchedEffect
+        if (isPlaying) anim.start() else anim.stop()
+    }
 
     val transition = rememberInfiniteTransition(label = "exercise_motion")
     val animatedPhase by transition.animateFloat(
@@ -167,12 +194,7 @@ fun HevyExerciseMotionPlayer(
         resolveMotionTemplate(exerciseName, muscleGroup, equipment)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .background(StageBg),
-    ) {
+    val fallbackCanvas: @Composable () -> Unit = {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -197,8 +219,69 @@ fun HevyExerciseMotionPlayer(
                 MotionTemplate.CORE_CRUNCH -> drawCoreCrunchMotion(phase)
             }
         }
+    }
 
-        // Top-right translucent circular Pause / Play button (exact Hevy placement 00:40 / 00:54)
+    val imageLoader = remember(context) { IronLogImageLoader.get(context) }
+    val activeMediaUrl = remember(mediaEntry, gifFailed, isPlaying) {
+        when {
+            mediaEntry == null -> null
+            !gifFailed && mediaEntry.gifUrl.isNotBlank() -> {
+                if (!isPlaying && gifAnimatable == null && mediaEntry.imageUrl.isNotBlank()) {
+                    mediaEntry.imageUrl
+                } else {
+                    mediaEntry.gifUrl
+                }
+            }
+            mediaEntry.imageUrl.isNotBlank() -> mediaEntry.imageUrl
+            else -> null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .background(StageBg),
+    ) {
+        if (activeMediaUrl != null) {
+            SubcomposeAsyncImage(
+                model = remember(activeMediaUrl, context) {
+                    ImageRequest.Builder(context)
+                        .data(activeMediaUrl)
+                        .repeatCount(-1)
+                        .crossfade(true)
+                        .build()
+                },
+                imageLoader = imageLoader,
+                contentDescription = "$exerciseName demonstration",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                onSuccess = { state ->
+                    val anim = state.result.drawable as? Animatable
+                    if (activeMediaUrl == mediaEntry?.gifUrl && anim != null) {
+                        gifAnimatable = anim
+                        if (isPlaying) anim.start() else anim.stop()
+                    }
+                },
+                onError = {
+                    if (activeMediaUrl == mediaEntry?.gifUrl && !gifFailed) {
+                        gifFailed = true
+                    }
+                },
+                loading = {
+                    fallbackCanvas()
+                },
+                error = {
+                    fallbackCanvas()
+                },
+            )
+        } else {
+            fallbackCanvas()
+        }
+
+        // Top-right translucent circular Pause / Play button (exact Hevy placement)
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)

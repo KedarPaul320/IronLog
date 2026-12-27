@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +47,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -69,9 +69,9 @@ import com.example.ui.theme.WarmupAmber
 
 /**
  * Hevy-style circular exercise demonstration avatar.
- * Renders verified illustrations from the open-source Open-Exercise-Art database via Coil
- * on a crisp white circle, with an instant built-in anatomical red-muscle illustration fallback
- * while loading or when offline.
+ * Renders full-color 180×180 anatomical thumbnails from `hasaneyldrm/exercises-dataset`
+ * via Coil on a crisp white circle, with an instant built-in anatomical illustration
+ * fallback while loading or when offline.
  */
 @Composable
 fun HevyExerciseAvatar(
@@ -81,10 +81,11 @@ fun HevyExerciseAvatar(
     highlighted: Boolean = false,
     exerciseName: String = "",
 ) {
-    LaunchedEffect(Unit) {
-        ExerciseArtRegistry.ensureLoaded()
+    val context = LocalContext.current
+    LaunchedEffect(context) {
+        ExerciseArtRegistry.ensureLoaded(context)
     }
-    val artIndex by ExerciseArtRegistry.slugIndex.collectAsStateWithLifecycle()
+    val mediaIndex by ExerciseArtRegistry.mediaIndex.collectAsStateWithLifecycle()
     val pose = remember(exerciseName, muscleGroup, equipment) {
         resolveExercisePose(
             exerciseName = exerciseName,
@@ -92,19 +93,25 @@ fun HevyExerciseAvatar(
             equipment = equipment,
         )
     }
-    val remoteUrl = remember(exerciseName, artIndex) {
-        ExerciseArtRegistry.resolveArtUrl(exerciseName, artIndex)
+    val remoteUrl = remember(exerciseName, mediaIndex) {
+        ExerciseArtRegistry.resolveImageUrl(exerciseName, mediaIndex)
+    }
+
+    val ringModifier = if (highlighted) {
+        Modifier.border(width = 2.dp, color = MaterialTheme.colorScheme.primary, shape = CircleShape)
+    } else {
+        Modifier
     }
 
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (highlighted) MaterialTheme.colorScheme.primary else Color.White),
+            .background(if (highlighted && remoteUrl == null) MaterialTheme.colorScheme.primary else Color.White)
+            .then(ringModifier),
         contentAlignment = Alignment.Center,
     ) {
         if (remoteUrl != null) {
-            val context = LocalContext.current
             SubcomposeAsyncImage(
                 model = remember(remoteUrl, context) {
                     ImageRequest.Builder(context)
@@ -112,16 +119,16 @@ fun HevyExerciseAvatar(
                         .crossfade(true)
                         .build()
                 },
+                imageLoader = IronLogImageLoader.get(context),
                 contentDescription = exerciseName.ifBlank { muscleGroup },
                 contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.tint(if (highlighted) Color.White else Color(0xFF1A1C1E)),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(size * 0.08f),
+                    .padding(size * 0.04f),
                 loading = {
                     HevyExercisePoseCanvas(
                         pose = pose,
-                        highlighted = highlighted,
+                        highlighted = false,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(size * 0.05f),
@@ -130,7 +137,7 @@ fun HevyExerciseAvatar(
                 error = {
                     HevyExercisePoseCanvas(
                         pose = pose,
-                        highlighted = highlighted,
+                        highlighted = false,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(size * 0.05f),
