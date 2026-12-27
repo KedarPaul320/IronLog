@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Straighten
@@ -63,12 +66,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.health.connect.client.PermissionController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.BuildConfig
+import com.example.data.health.HealthConnectAvailability
+import com.example.data.health.HealthConnectManager
 import com.example.data.model.MeasurementUnit
 import com.example.data.model.Routine
 import com.example.data.model.WeightUnit
@@ -135,6 +144,40 @@ fun HevySettingsScreen(
 ) {
     var subPage by remember { mutableStateOf(SettingsSubPage.MAIN) }
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val settingsScope = rememberCoroutineScope()
+    val hcAvailability = remember(context) { HealthConnectManager.getAvailability(context) }
+    var hcGrantedCount by remember { mutableStateOf(0) }
+    val hcTotalCount = remember { HealthConnectManager.REQUIRED_PERMISSIONS.size }
+
+    fun refreshHealthConnectStatus() {
+        if (hcAvailability != HealthConnectAvailability.AVAILABLE) return
+        settingsScope.launch {
+            val granted = HealthConnectManager.getGrantedPermissions(context)
+            hcGrantedCount = granted.intersect(HealthConnectManager.REQUIRED_PERMISSIONS).size
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, hcAvailability) {
+        refreshHealthConnectStatus()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshHealthConnectStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val hcPermissionLauncher = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        rememberLauncherForActivityResult(
+            contract = PermissionController.createRequestPermissionResultContract(),
+        ) { granted ->
+            hcGrantedCount = granted.intersect(HealthConnectManager.REQUIRED_PERMISSIONS).size
+        }
+    } else {
+        null
+    }
 
     BackHandler {
         if (subPage == SettingsSubPage.MAIN) onBack() else subPage = SettingsSubPage.MAIN
@@ -301,6 +344,40 @@ fun HevySettingsScreen(
                                     }
                                     Switch(checked = darkThemeEnabled, onCheckedChange = onToggleDarkTheme)
                                 }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                SettingsRow(
+                                    icon = Icons.Filled.Favorite,
+                                    label = "Health Connect",
+                                    trailingText = when {
+                                        hcAvailability == HealthConnectAvailability.UPDATE_REQUIRED -> "Install"
+                                        hcAvailability == HealthConnectAvailability.UNAVAILABLE -> "Unavailable"
+                                        hcTotalCount > 0 && hcGrantedCount >= hcTotalCount -> "Connected"
+                                        hcGrantedCount > 0 -> "Partial"
+                                        else -> "Connect"
+                                    },
+                                    onClick = {
+                                        when (hcAvailability) {
+                                            HealthConnectAvailability.AVAILABLE -> {
+                                                if (hcGrantedCount > 0 && hcGrantedCount >= hcTotalCount) {
+                                                    HealthConnectManager.openHealthConnectSettings(context)
+                                                } else if (hcPermissionLauncher != null) {
+                                                    runCatching {
+                                                        hcPermissionLauncher.launch(HealthConnectManager.REQUIRED_PERMISSIONS)
+                                                    }.onFailure {
+                                                        HealthConnectManager.openHealthConnectSettings(context)
+                                                    }
+                                                } else {
+                                                    HealthConnectManager.openHealthConnectSettings(context)
+                                                }
+                                            }
+                                            HealthConnectAvailability.UPDATE_REQUIRED -> {
+                                                HealthConnectManager.openPlayStoreForHealthConnect(context)
+                                            }
+                                            HealthConnectAvailability.UNAVAILABLE -> Unit
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("settings_health_connect_row"),
+                                )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 SettingsRow(
                                     icon = Icons.Filled.Download,

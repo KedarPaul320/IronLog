@@ -87,7 +87,9 @@ import com.example.data.firebase.getFirebaseAuthOrNull
 import com.example.data.firebase.getFirebaseStringOrNull
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.data.firebase.signOutUser
+import com.example.data.health.HealthConnectManager
 import com.example.data.local.LocalRoomIronLogRepository
+import kotlinx.coroutines.Dispatchers
 import com.example.data.model.ActiveWorkoutState
 import com.example.data.model.RestTimerState
 import com.example.data.model.Routine
@@ -447,7 +449,10 @@ private fun IronLogAppShell(
             onAdjustRestTimer = { viewModel.adjustRestTimer(it) },
             onSkipRestTimer = { viewModel.skipRestTimer() },
             onFinishWorkout = { title, notes, updateRoutine ->
-                viewModel.finishActiveWorkout(title, notes, updateRoutine) {
+                viewModel.finishActiveWorkout(title, notes, updateRoutine) { savedWorkout ->
+                    scope.launch(Dispatchers.IO) {
+                        HealthConnectManager.syncWorkout(context, savedWorkout)
+                    }
                     selectedTab = MainTab.HOME
                 }
             },
@@ -572,7 +577,13 @@ private fun IronLogAppShell(
                 measurements = measurements,
                 weightUnit = weightUnit,
                 measurementUnit = measurementUnit,
-                onAddMeasurement = { viewModel.saveBodyMeasurement(it) },
+                onAddMeasurement = { measurement ->
+                    viewModel.saveBodyMeasurement(measurement) {
+                        scope.launch(Dispatchers.IO) {
+                            HealthConnectManager.syncMeasurement(context, measurement)
+                        }
+                    }
+                },
                 onDeleteMeasurement = { viewModel.deleteBodyMeasurement(it) },
                 onBack = { subDestination = SubDestination.None },
             )

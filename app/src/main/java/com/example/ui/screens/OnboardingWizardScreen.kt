@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +78,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.health.connect.client.PermissionController
+import com.example.data.health.HealthConnectAvailability
+import com.example.data.health.HealthConnectManager
 import com.example.data.model.MeasurementUnit
 import com.example.data.model.WeightUnit
 import com.example.ui.components.HevyExerciseAvatar
@@ -223,24 +226,47 @@ fun OnboardingWizardScreen(
                     onContinue = { step = OnboardingStep.HEALTH_CONNECT },
                 )
 
-                OnboardingStep.HEALTH_CONNECT -> StepHealthConnect(
-                    onEnable = {
-                        runCatching {
-                            val intent = Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS")
-                            context.startActivity(intent)
-                        }.onFailure {
-                            runCatching {
-                                val fallback = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("market://details?id=com.google.android.apps.healthdata"),
-                                )
-                                context.startActivity(fallback)
-                            }
+                OnboardingStep.HEALTH_CONNECT -> {
+                    val hcAvailability = remember(context) {
+                        HealthConnectManager.getAvailability(context)
+                    }
+                    val requestPermissionsLauncher = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        rememberLauncherForActivityResult(
+                            contract = PermissionController.createRequestPermissionResultContract(),
+                        ) { _ ->
+                            step = OnboardingStep.GENDER
                         }
-                        step = OnboardingStep.GENDER
-                    },
-                    onNotNow = { step = OnboardingStep.GENDER },
-                )
+                    } else {
+                        null
+                    }
+                    StepHealthConnect(
+                        onEnable = {
+                            when (hcAvailability) {
+                                HealthConnectAvailability.AVAILABLE -> {
+                                    val launcher = requestPermissionsLauncher
+                                    if (launcher != null) {
+                                        runCatching {
+                                            launcher.launch(HealthConnectManager.REQUIRED_PERMISSIONS)
+                                        }.onFailure {
+                                            HealthConnectManager.openHealthConnectSettings(context)
+                                            step = OnboardingStep.GENDER
+                                        }
+                                    } else {
+                                        step = OnboardingStep.GENDER
+                                    }
+                                }
+                                HealthConnectAvailability.UPDATE_REQUIRED -> {
+                                    HealthConnectManager.openPlayStoreForHealthConnect(context)
+                                    step = OnboardingStep.GENDER
+                                }
+                                HealthConnectAvailability.UNAVAILABLE -> {
+                                    step = OnboardingStep.GENDER
+                                }
+                            }
+                        },
+                        onNotNow = { step = OnboardingStep.GENDER },
+                    )
+                }
 
                 OnboardingStep.GENDER -> StepGender(
                     selected = gender,
