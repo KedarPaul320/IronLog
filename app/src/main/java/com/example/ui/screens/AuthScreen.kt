@@ -89,13 +89,17 @@ import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.firebase.getFirebaseAuthOrNull
+import com.example.data.firebase.getFirebaseStringOrNull
 import com.example.data.firebase.onGoogleSignInClicked
 import com.example.ui.components.HevyExerciseAvatar
 import com.example.ui.components.HevyIcons
 import com.example.ui.theme.HevyBlue
 import com.example.ui.theme.PrGold
 import com.example.ui.theme.SetCompletedGreen
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 private enum class AuthSubView {
     WELCOME,
@@ -114,6 +118,7 @@ private enum class AuthSubView {
  */
 @Composable
 fun AuthScreen(
+    hasCompletedOnboardingBefore: Boolean = false,
     onStartOnboarding: (suggestedName: String) -> Unit,
     onLoginCompletedDirect: (suggestedName: String) -> Unit,
 ) {
@@ -133,15 +138,34 @@ fun AuthScreen(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = {
-                isGoogleLoading = false
                 val user = getFirebaseAuthOrNull(context)?.currentUser
                 val suggested = user?.displayName?.takeIf { it.isNotBlank() }
                     ?: user?.email?.substringBefore("@")
                     ?: ""
-                if (goDirectlyToApp) {
+                if (goDirectlyToApp || hasCompletedOnboardingBefore) {
+                    isGoogleLoading = false
                     onLoginCompletedDirect(suggested)
                 } else {
-                    onStartOnboarding(suggested)
+                    // Check Firestore so returning accounts on a fresh install skip onboarding
+                    scope.launch {
+                        val hasCloudProfile = runCatching {
+                            val uid = user?.uid ?: return@runCatching false
+                            val dbId = getFirebaseStringOrNull(context, "firestore_database_id")
+                                ?: return@runCatching false
+                            FirebaseFirestore.getInstance(dbId)
+                                .collection("users")
+                                .document(uid)
+                                .get()
+                                .await()
+                                .exists()
+                        }.getOrDefault(false)
+                        isGoogleLoading = false
+                        if (hasCloudProfile) {
+                            onLoginCompletedDirect(suggested)
+                        } else {
+                            onStartOnboarding(suggested)
+                        }
+                    }
                 }
             },
             onAuthError = { msg ->
@@ -208,7 +232,7 @@ fun AuthScreen(
                     val suggested = email.substringBefore("@")
                         .lowercase()
                         .replace(Regex("[^a-z0-9_]"), "")
-                    onStartOnboarding(suggested)
+                    onLoginCompletedDirect(suggested)
                 },
                 onContinueWithoutAccount = { onLoginCompletedDirect("") },
             )

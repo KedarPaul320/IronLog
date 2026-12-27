@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +78,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.BodyMeasurement
 import com.example.data.model.MeasurementUnit
 import com.example.data.model.UserProfile
@@ -103,6 +106,8 @@ fun ProfileTabScreen(
     measurements: List<BodyMeasurement>,
     weightUnit: WeightUnit,
     isSignedIn: Boolean,
+    photoUrl: String? = null,
+    onUpdateDisplayName: (String) -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenStatistics: () -> Unit,
     onOpenExercises: () -> Unit,
@@ -116,6 +121,7 @@ fun ProfileTabScreen(
     var selectedRange by remember { mutableStateOf(AnalyticsRange.MONTHS_3) }
     var selectedMetric by remember { mutableStateOf(ChartMetric.DURATION) }
     var inspectingWorkout by remember { mutableStateOf<WorkoutLog?>(null) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
 
     val displayName = profile?.displayName?.ifBlank { "Athlete" } ?: "Athlete"
     val initials = remember(displayName) {
@@ -193,7 +199,7 @@ fun ProfileTabScreen(
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
-                            onClick = onOpenSettings,
+                            onClick = { showEditProfileDialog = true },
                             modifier = Modifier.testTag("profile_edit_button"),
                         ) {
                             Icon(
@@ -246,17 +252,38 @@ fun ProfileTabScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
+                            .size(68.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { showEditProfileDialog = true }
+                            .testTag("profile_avatar_button"),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = initials,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        val avatarInitials: @Composable () -> Unit = {
+                            Text(
+                                text = initials,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (!photoUrl.isNullOrBlank()) {
+                            SubcomposeAsyncImage(
+                                model = remember(photoUrl, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(photoUrl)
+                                        .crossfade(true)
+                                        .build()
+                                },
+                                contentDescription = "$displayName profile photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                loading = { avatarInitials() },
+                                error = { avatarInitials() },
+                            )
+                        } else {
+                            avatarInitials()
+                        }
                     }
                     Column(
                         modifier = Modifier.weight(1f),
@@ -570,6 +597,105 @@ fun ProfileTabScreen(
                 inspectingWorkout = null
             },
             onDismiss = { inspectingWorkout = null },
+        )
+    }
+
+    if (showEditProfileDialog) {
+        var editedName by remember(displayName) { mutableStateOf(displayName) }
+        val trimmedName = editedName.trim()
+        AlertDialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            title = {
+                Text(
+                    text = "Edit Profile",
+                    fontWeight = FontWeight.Bold,
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val previewInitials: @Composable () -> Unit = {
+                            Text(
+                                text = trimmedName
+                                    .split(" ")
+                                    .filter { it.isNotBlank() }
+                                    .take(2)
+                                    .joinToString("") { it.first().uppercase() }
+                                    .ifBlank { initials },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (!photoUrl.isNullOrBlank()) {
+                            SubcomposeAsyncImage(
+                                model = remember(photoUrl, context) {
+                                    ImageRequest.Builder(context)
+                                        .data(photoUrl)
+                                        .crossfade(true)
+                                        .build()
+                                },
+                                contentDescription = "$displayName profile photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                loading = { previewInitials() },
+                                error = { previewInitials() },
+                            )
+                        } else {
+                            previewInitials()
+                        }
+                    }
+                    if (!photoUrl.isNullOrBlank()) {
+                        Text(
+                            text = "Photo synced from your Google account",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = editedName,
+                        onValueChange = { if (it.length <= 40) editedName = it },
+                        label = { Text("Display name") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_profile_name_input"),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (trimmedName.isNotEmpty()) {
+                            onUpdateDisplayName(trimmedName)
+                            showEditProfileDialog = false
+                        }
+                    },
+                    enabled = trimmedName.isNotEmpty(),
+                    modifier = Modifier.testTag("edit_profile_save_button"),
+                ) {
+                    Text("Save", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showEditProfileDialog = false },
+                    modifier = Modifier.testTag("edit_profile_cancel_button"),
+                ) {
+                    Text("Cancel")
+                }
+            },
         )
     }
 }

@@ -248,32 +248,23 @@ private fun AppContent(
     val isSignedIn = user != null
     val sessionKey = user?.uid ?: LOCAL_USER_ID
 
+    var showWelcomeAfterLogout by remember { mutableStateOf(false) }
     var authStage by remember { mutableStateOf(AuthFlowStage.WELCOME) }
     var suggestedUsername by remember { mutableStateOf("") }
     var pendingOnboardingResult by remember { mutableStateOf<OnboardingResult?>(null) }
 
-    if (!onboardingCompleted) {
+    if (!onboardingCompleted || showWelcomeAfterLogout) {
         when (authStage) {
             AuthFlowStage.WELCOME -> {
                 AuthScreen(
+                    hasCompletedOnboardingBefore = onboardingCompleted,
                     onStartOnboarding = { suggested ->
                         suggestedUsername = suggested
                         authStage = AuthFlowStage.ONBOARDING
                     },
-                    onLoginCompletedDirect = { suggested ->
-                        if (suggested.isNotBlank()) {
-                            pendingOnboardingResult = OnboardingResult(
-                                username = suggested,
-                                weightUnit = com.example.data.model.WeightUnit.KG,
-                                measurementUnit = com.example.data.model.MeasurementUnit.CM,
-                                initialWeightKg = 0.0,
-                                heightCm = 0.0,
-                                gender = "",
-                                goal = "",
-                                experience = "",
-                                guidedPreference = false,
-                            )
-                        }
+                    onLoginCompletedDirect = { _ ->
+                        // Returning user: preserve their saved units, weight, and profile name
+                        showWelcomeAfterLogout = false
                         onSetOnboardingCompleted(true)
                     },
                 )
@@ -286,6 +277,7 @@ private fun AppContent(
                     onFinishOnboarding = { result ->
                         pendingOnboardingResult = result
                         authStage = AuthFlowStage.WELCOME
+                        showWelcomeAfterLogout = false
                         onSetOnboardingCompleted(true)
                     },
                 )
@@ -303,7 +295,7 @@ private fun AppContent(
             onConsumeOnboardingResult = { pendingOnboardingResult = null },
             onLogoutToLoginScreen = {
                 authStage = AuthFlowStage.WELCOME
-                onSetOnboardingCompleted(false)
+                showWelcomeAfterLogout = true
             },
             darkThemeEnabled = darkThemeEnabled,
             workoutPrefs = workoutPrefs,
@@ -815,6 +807,10 @@ private fun IronLogAppShell(
                         measurements = measurements,
                         weightUnit = weightUnit,
                         isSignedIn = isSignedIn,
+                        googlePhotoUrl = remember(currentUserId, isSignedIn) {
+                            getFirebaseAuthOrNull(context)?.currentUser?.photoUrl?.toString()
+                                ?.replace("=s96-c", "=s256-c")
+                        },
                         routinesCount = routines.size,
                         contentBottomPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding()),
                         onSelectTab = { selectedTab = it },
@@ -847,6 +843,7 @@ private fun MainTabBody(
     measurements: List<com.example.data.model.BodyMeasurement>,
     weightUnit: com.example.data.model.WeightUnit,
     isSignedIn: Boolean,
+    googlePhotoUrl: String? = null,
     routinesCount: Int,
     contentBottomPadding: PaddingValues,
     onSelectTab: (MainTab) -> Unit,
@@ -907,6 +904,8 @@ private fun MainTabBody(
                 measurements = measurements,
                 weightUnit = weightUnit,
                 isSignedIn = isSignedIn,
+                photoUrl = googlePhotoUrl,
+                onUpdateDisplayName = { viewModel.updateDisplayName(it) },
                 onOpenSettings = { onOpenSubDestination(SubDestination.Settings) },
                 onOpenStatistics = { onOpenSubDestination(SubDestination.Statistics) },
                 onOpenExercises = { onOpenSubDestination(SubDestination.ExerciseLibrary) },

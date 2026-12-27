@@ -60,26 +60,21 @@ object ExerciseArtRegistry {
      * (ExerciseDB-style) candidate names in priority order.
      */
     private val curatedCandidateNames: Map<String, List<String>> = mapOf(
-        // Warm up & mobility
-        "warm up" to listOf("jumping jack", "arm circles", "high knee against wall"),
-        "stretching" to listOf("standing quad stretch", "hamstring stretch", "spine stretch"),
-
-        // Chest
+        // Chest (only exercises with true 1:1 matches in hasaneyldrm/exercises-dataset)
         "bench press (barbell)" to listOf("barbell bench press"),
         "incline bench press (barbell)" to listOf("barbell incline bench press"),
         "bench press (dumbbell)" to listOf("dumbbell bench press"),
         "incline bench press (dumbbell)" to listOf("dumbbell incline bench press"),
         "decline bench press (barbell)" to listOf("barbell decline bench press"),
         "bench press (smith machine)" to listOf("smith bench press"),
-        "incline chest press (machine)" to listOf("lever incline chest press", "smith incline bench press"),
+        "incline chest press (machine)" to listOf("lever incline chest press"),
         "cable fly crossovers" to listOf("cable standing fly", "cable middle fly", "cable crossover"),
-        "low cable fly crossovers" to listOf("cable low fly", "cable incline fly"),
+        "low cable fly crossovers" to listOf("cable low fly"),
         "butterfly (pec deck)" to listOf("lever seated fly", "lever pec deck fly"),
         "chest fly (dumbbell)" to listOf("dumbbell fly"),
-        "chest dip" to listOf("chest dip", "weighted chest dip"),
+        "chest dip" to listOf("chest dip"),
         "push up" to listOf("push-up", "push up"),
         "chest press (machine)" to listOf("lever chest press"),
-        "floor press (barbell)" to listOf("barbell floor press", "barbell bench press"),
 
         // Back
         "deadlift (barbell)" to listOf("barbell deadlift"),
@@ -139,28 +134,25 @@ object ExerciseArtRegistry {
         // Quads
         "squat (barbell)" to listOf("barbell full squat", "barbell squat"),
         "front squat (barbell)" to listOf("barbell front squat"),
-        "squat (smith machine)" to listOf("smith squat", "smith chair squat"),
+        "squat (smith machine)" to listOf("smith squat"),
         "leg press (machine)" to listOf("sled 45° leg press", "sled 45 leg press", "lever leg press"),
         "hack squat (machine)" to listOf("sled hack squat", "lever hack squat"),
-        "pendulum squat (machine)" to listOf("sled hack squat", "lever squat"),
         "bulgarian split squat (dumbbell)" to listOf("dumbbell single leg split squat", "dumbbell bulgarian split squat"),
         "leg extension (machine)" to listOf("lever leg extension"),
         "walking lunge (dumbbell)" to listOf("dumbbell walking lunge", "dumbbell lunge"),
         "reverse lunge (dumbbell)" to listOf("dumbbell reverse lunge", "dumbbell rear lunge"),
-        "goblet squat (kettlebell)" to listOf("kettlebell goblet squat", "dumbbell goblet squat"),
-        "sissy squat (weighted)" to listOf("sissy squat", "weighted sissy squat"),
-        "zercher squat" to listOf("barbell zercher squat", "barbell front squat"),
+        "goblet squat (kettlebell)" to listOf("kettlebell goblet squat"),
+        "sissy squat (weighted)" to listOf("sissy squat"),
 
         // Hamstrings
         "romanian deadlift (barbell)" to listOf("barbell romanian deadlift"),
         "romanian deadlift (dumbbell)" to listOf("dumbbell romanian deadlift"),
         "lying leg curl (machine)" to listOf("lever lying leg curl"),
         "seated leg curl (machine)" to listOf("lever seated leg curl"),
-        "nordic hamstrings curls" to listOf("glute ham raise", "nordic hamstring curl"),
         "good morning (barbell)" to listOf("barbell good morning"),
 
         // Glutes
-        "hip thrust (barbell)" to listOf("barbell glute bridge", "barbell hip thrust"),
+        "hip thrust (barbell)" to listOf("barbell hip thrust", "barbell glute bridge"),
         "glute bridge (barbell)" to listOf("barbell glute bridge"),
         "glute kickback (cable)" to listOf("cable standing hip extension", "cable glute kickback"),
         "hip abduction (machine)" to listOf("lever seated hip abduction"),
@@ -177,27 +169,21 @@ object ExerciseArtRegistry {
         "hanging leg raise" to listOf("hanging leg raise", "hanging straight leg raise"),
         "cable crunch" to listOf("cable kneeling crunch"),
         "ab wheel" to listOf("wheel rollout", "standing wheel rollerout"),
-        "plank" to listOf("front plank with twist", "plank", "weighted front plank"),
-        "side plank" to listOf("side plank", "bodyweight side plank"),
-        "cable core pallof press" to listOf("cable twist", "cable seated twist"),
-        "russian twist (weighted)" to listOf("russian twist", "weighted russian twist"),
-        "bicycle crunch" to listOf("elbow to knee", "bicycle crunch"),
+        "side plank" to listOf("side plank"),
+        "russian twist (weighted)" to listOf("russian twist"),
+        "bicycle crunch" to listOf("bicycle crunch"),
         "dead bug" to listOf("dead bug"),
-        "v up" to listOf("jackknife sit-up", "v-up"),
 
         // Forearms
         "seated wrist curl (barbell)" to listOf("barbell palms up wrist curl over a bench", "barbell wrist curl"),
         "reverse curl (barbell)" to listOf("barbell reverse curl"),
-        "farmers walk" to listOf("farmers walk", "dumbbell farmers walk"),
+        "farmers walk" to listOf("farmers walk"),
 
-        // Full body & cardio
+        // Full body & cardio (only exact-matching movements)
         "kettlebell swing" to listOf("kettlebell two arm swing", "kettlebell swing"),
         "clean and press" to listOf("barbell clean and press"),
         "burpee" to listOf("burpee"),
         "battle ropes" to listOf("battling ropes", "battle ropes"),
-        "rowing machine" to listOf("rowing", "row"),
-        "treadmill" to listOf("run", "walk elliptical cross trainer", "walking on incline treadmill"),
-        "stair machine (floors)" to listOf("stair mill", "walking on stepmill"),
         "jump rope" to listOf("jump rope"),
     )
 
@@ -281,7 +267,7 @@ object ExerciseArtRegistry {
 
         val lowerFull = exerciseName.trim().lowercase()
 
-        // 1. Curated IronLog/Hevy -> hasaneyldrm/exercises-dataset canonical name match
+        // 1. Strict curated exact match against hasaneyldrm/exercises-dataset names
         curatedCandidateNames[lowerFull]?.forEach { candidate ->
             index[normalize(candidate)]?.let { return it }
         }
@@ -295,35 +281,24 @@ object ExerciseArtRegistry {
         val baseNormalized = parenMatch?.let { normalize(it.groupValues[1]) } ?: normalizedFull
         val equipNormalized = parenMatch?.let { normalizeEquipment(it.groupValues[2]) } ?: ""
 
-        if (parenMatch != null) {
-            if (equipNormalized.isNotEmpty()) {
-                index["$equipNormalized $baseNormalized"]?.let { return it }
-                index["$baseNormalized $equipNormalized"]?.let { return it }
-                // Handle dataset "lever" naming for machine exercises
-                if (equipNormalized == "machine") {
-                    index["lever $baseNormalized"]?.let { return it }
-                    index["sled $baseNormalized"]?.let { return it }
-                }
-            }
-            index[baseNormalized]?.let { return it }
-        }
-
-        // 4. Curated candidate substring fallback (handles slight naming drift across dataset updates)
-        curatedCandidateNames[lowerFull]?.forEach { candidate ->
-            val normCand = normalize(candidate)
-            val candTokens = normCand.split(' ').filter { it.length > 1 }.toSet()
-            if (candTokens.isNotEmpty()) {
-                val match = findBestTokenMatch(candTokens, equipNormalized, index, minScore = 0.72)
-                if (match != null) return match
+        if (parenMatch != null && equipNormalized.isNotEmpty()) {
+            index["$equipNormalized $baseNormalized"]?.let { return it }
+            index["$baseNormalized $equipNormalized"]?.let { return it }
+            if (equipNormalized == "machine") {
+                index["lever $baseNormalized"]?.let { return it }
+                index["sled $baseNormalized"]?.let { return it }
             }
         }
 
-        // 5. General high-precision token overlap (supports user-created custom exercises)
+        // 4. Very strict token overlap (prevents showing wrong exercise GIFs like Warm Up / Stretching)
+        if (lowerFull in setOf("warm up", "stretching", "plank", "treadmill", "rowing machine", "stair machine (floors)")) {
+            return null
+        }
         val queryTokens = normalizedFull.split(' ')
             .filter { it.length > 1 && it != "with" && it != "and" && it != "the" && it != "on" }
             .toSet()
         if (queryTokens.size >= 2) {
-            return findBestTokenMatch(queryTokens, equipNormalized, index, minScore = 0.68)
+            return findBestTokenMatch(queryTokens, equipNormalized, index, minScore = 0.86)
         }
         return null
     }

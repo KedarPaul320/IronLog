@@ -10,28 +10,34 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,17 +53,27 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.HevyBlue
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
- * Hevy-style full-width 2-option segmented toggle pill (matching recording 00:27, 00:54, 00:56).
+ * Hevy-style full-width 2-option segmented toggle pill.
  */
 @Composable
 fun HevySegmentedToggle(
@@ -70,7 +86,7 @@ fun HevySegmentedToggle(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF14161B))
             .border(1.dp, Color(0xFF23262E), RoundedCornerShape(10.dp))
@@ -112,8 +128,7 @@ fun HevySegmentedToggle(
 }
 
 /**
- * Hevy-style selectable radio card used in Gender, Goal, Experience, and Guided steps
- * (matching recording 00:41, 01:01, 01:04, 01:06).
+ * Hevy-style selectable radio card used in Gender, Goal, Experience, and Guided steps.
  */
 @Composable
 fun HevyRadioOptionCard(
@@ -167,7 +182,6 @@ fun HevyRadioOptionCard(
                     )
                 }
             }
-            // Radio dot indicator
             Box(
                 modifier = Modifier
                     .size(22.dp)
@@ -184,8 +198,8 @@ fun HevyRadioOptionCard(
 }
 
 /**
- * Hevy-style dark vertical wheel picker column for Birthday (Day | Month | Year)
- * and Height (ft | in / cm), matching recording 00:44–01:00.
+ * Hevy-style dark vertical wheel picker column for Birthday and Height.
+ * Uses density-aware midpoint snapping so every device snaps accurately.
  */
 @Composable
 fun HevyOnboardingWheelPicker(
@@ -193,16 +207,17 @@ fun HevyOnboardingWheelPicker(
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    rowHeight: Dp = 46.dp,
+    rowHeight: Dp = 48.dp,
 ) {
     val safeIndex = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = safeIndex)
     val scope = rememberCoroutineScope()
+    val halfRowPx = with(LocalDensity.current) { (rowHeight / 2f).toPx() }
 
-    val centeredIndex by remember {
+    val centeredIndex by remember(halfRowPx, items.size) {
         derivedStateOf {
             val offset = listState.firstVisibleItemScrollOffset
-            val idx = listState.firstVisibleItemIndex + if (offset > 55) 1 else 0
+            val idx = listState.firstVisibleItemIndex + if (offset > halfRowPx) 1 else 0
             idx.coerceIn(0, (items.size - 1).coerceAtLeast(0))
         }
     }
@@ -227,7 +242,6 @@ fun HevyOnboardingWheelPicker(
             .background(Color(0xFF14161B)),
         contentAlignment = Alignment.Center,
     ) {
-        // Highlighted center band
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -267,7 +281,11 @@ fun HevyOnboardingWheelPicker(
 }
 
 /**
- * Interactive horizontal sliding weight scale ruler matching recording 00:54.
+ * Interactive horizontal sliding weight scale ruler with:
+ * - True 1:1 finger tracking (no stale closure capture in `pointerInput`)
+ * - Scale numbers anchored directly above each major tick mark
+ * - Tap-to-type exact weight dialog on the big numeric readout
+ * - Quick step adjustment buttons (-5, -1, -0.5, +0.5, +1, +5)
  */
 @Composable
 fun HevyWeightRulerPicker(
@@ -278,79 +296,136 @@ fun HevyWeightRulerPicker(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showDirectInputDialog by remember { mutableStateOf(false) }
+    var directInputText by remember { mutableStateOf("") }
+
+    // Continuous float accumulator keeps dragging smooth without stale pointerInput capture.
+    var liveValue by remember(unitLabel) { mutableFloatStateOf(valueDisplay.coerceIn(minValue, maxValue)) }
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+
+    LaunchedEffect(valueDisplay, minValue, maxValue) {
+        val clamped = valueDisplay.coerceIn(minValue, maxValue)
+        if (abs(clamped - liveValue) > 0.15f) {
+            liveValue = clamped
+        }
+    }
+
+    val density = LocalDensity.current
+    val pixelsPerUnit = remember(density) { with(density) { 54.dp.toPx() } }
+    val textMeasurer = rememberTextMeasurer()
+
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(26.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        // Bold centered weight readout
-        Row(
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // Bold centered weight readout (tappable for exact keyboard entry)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        directInputText = String.format(Locale.US, "%.1f", liveValue)
+                        showDirectInputDialog = true
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .testTag("weight_readout_tap"),
+            ) {
+                Text(
+                    text = String.format(Locale.US, "%.1f", liveValue),
+                    color = Color.White,
+                    fontSize = 44.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = unitLabel,
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(bottom = 7.dp),
+                )
+            }
             Text(
-                text = String.format("%.1f", valueDisplay),
-                color = Color.White,
-                fontSize = 44.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = unitLabel,
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(bottom = 7.dp),
+                text = "Tap number to type or slide ruler",
+                color = Color(0xFF7D828E),
+                fontSize = 12.sp,
             )
         }
 
-        // Draggable horizontal tick ruler with blue center indicator
+        // Draggable horizontal tick ruler with tick-aligned labels and blue center indicator
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
-                .pointerInput(minValue, maxValue) {
+                .height(108.dp)
+                .pointerInput(minValue, maxValue, unitLabel, pixelsPerUnit) {
                     detectHorizontalDragGestures { change, dragAmount ->
                         change.consume()
-                        val stepPerPx = 0.015f
-                        val next = (valueDisplay - dragAmount * stepPerPx)
-                            .coerceIn(minValue, maxValue)
+                        val deltaUnits = -dragAmount / pixelsPerUnit
+                        val next = (liveValue + deltaUnits).coerceIn(minValue, maxValue)
+                        liveValue = next
                         val snapped = (next * 10f).roundToInt() / 10f
-                        onValueChange(snapped)
+                        latestOnValueChange(snapped)
                     }
-                },
+                }
+                .testTag("weight_ruler_drag_area"),
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val centerX = size.width / 2f
-                val pixelsPerUnit = 68.dp.toPx()
-                val pixelsPerTenth = pixelsPerUnit / 10f
-                val startTenth = ((valueDisplay - 3.5f) * 10f).roundToInt()
-                val endTenth = ((valueDisplay + 3.5f) * 10f).roundToInt()
+                val unitsVisibleHalf = (size.width / pixelsPerUnit) * 0.55f
+                val startTenth = floor((liveValue - unitsVisibleHalf) * 10f).toInt()
+                val endTenth = ceil((liveValue + unitsVisibleHalf) * 10f).toInt()
+                val tickTop = size.height * 0.44f
 
                 for (t in startTenth..endTenth) {
                     val v = t / 10f
                     if (v < minValue || v > maxValue) continue
-                    val dx = (v - valueDisplay) * pixelsPerUnit
+                    val dx = (v - liveValue) * pixelsPerUnit
                     val x = centerX + dx
-                    if (x < 0f || x > size.width) continue
+                    if (x < -20f || x > size.width + 20f) continue
 
-                    val distFraction = (kotlin.math.abs(dx) / (size.width * 0.52f)).coerceIn(0f, 1f)
-                    val alpha = (1f - distFraction * 0.85f).coerceIn(0.15f, 1f)
+                    val distFraction = (abs(dx) / (size.width * 0.52f)).coerceIn(0f, 1f)
+                    val alpha = (1f - distFraction * 0.85f).coerceIn(0.14f, 1f)
 
                     val isMajor = t % 10 == 0
                     val isHalf = t % 5 == 0
                     val tickHeight = when {
-                        isMajor -> 26.dp.toPx()
-                        isHalf -> 18.dp.toPx()
-                        else -> 12.dp.toPx()
+                        isMajor -> 28.dp.toPx()
+                        isHalf -> 19.dp.toPx()
+                        else -> 11.dp.toPx()
                     }
-                    val tickTop = size.height * 0.45f
+
                     drawLine(
                         color = Color(0xFF9EA3AE).copy(alpha = alpha),
                         start = Offset(x, tickTop),
                         end = Offset(x, tickTop + tickHeight),
-                        strokeWidth = if (isMajor) 1.8.dp.toPx() else 1.2.dp.toPx(),
+                        strokeWidth = if (isMajor) 1.9.dp.toPx() else 1.2.dp.toPx(),
                         cap = StrokeCap.Round,
                     )
+
+                    if (isMajor) {
+                        val intVal = t / 10
+                        val isCenterTick = abs(v - liveValue) < 0.5f
+                        val labelResult = textMeasurer.measure(
+                            text = intVal.toString(),
+                            style = TextStyle(
+                                color = (if (isCenterTick) HevyBlue else Color(0xFF8C919C)).copy(alpha = alpha),
+                                fontSize = if (isCenterTick) 14.sp else 12.sp,
+                                fontWeight = if (isCenterTick) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                        )
+                        drawText(
+                            textLayoutResult = labelResult,
+                            topLeft = Offset(
+                                x = x - labelResult.size.width / 2f,
+                                y = tickTop - labelResult.size.height - 8.dp.toPx(),
+                            ),
+                        )
+                    }
                 }
 
                 // Bright Hevy Blue center indicator needle
@@ -358,29 +433,9 @@ fun HevyWeightRulerPicker(
                     color = HevyBlue,
                     start = Offset(centerX, size.height * 0.28f),
                     end = Offset(centerX, size.height * 0.90f),
-                    strokeWidth = 2.6.dp.toPx(),
+                    strokeWidth = 2.8.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
-            }
-
-            // Integer scale numbers above major ticks
-            val nearestInt = valueDisplay.roundToInt()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                for (offset in -2..2) {
-                    val n = nearestInt + offset
-                    Text(
-                        text = if (n in minValue.toInt()..maxValue.toInt()) "$n" else "",
-                        color = if (offset == 0) HevyBlue else Color(0xFF6B707B),
-                        fontSize = 13.sp,
-                        fontWeight = if (offset == 0) FontWeight.Bold else FontWeight.Normal,
-                    )
-                }
             }
 
             // Subtle side fade vignette
@@ -389,34 +444,43 @@ fun HevyWeightRulerPicker(
                     .fillMaxSize()
                     .background(
                         Brush.horizontalGradient(
-                            0.0f to Color.Black.copy(alpha = 0.78f),
-                            0.18f to Color.Transparent,
-                            0.82f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = 0.78f),
+                            0.0f to Color.Black.copy(alpha = 0.80f),
+                            0.14f to Color.Transparent,
+                            0.86f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.80f),
                         )
                     ),
             )
         }
 
-        // Quick +/- 0.5 tap buttons for effortless precision on touchscreens
+        // Quick adjustment buttons (-5, -1, -0.5, +0.5, +1, +5) with 48.dp touch targets
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            listOf(-1f to "-1", -0.5f to "-0.5", 0.5f to "+0.5", 1f to "+1").forEach { (delta, label) ->
+            listOf(
+                -5f to "-5",
+                -1f to "-1",
+                -0.5f to "-0.5",
+                0.5f to "+0.5",
+                1f to "+1",
+                5f to "+5",
+            ).forEach { (delta, label) ->
                 Surface(
                     color = Color(0xFF16181D),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
-                        .height(38.dp)
+                        .minimumInteractiveComponentSize()
+                        .height(40.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable {
-                            val next = ((valueDisplay + delta).coerceIn(minValue, maxValue) * 10f).roundToInt() / 10f
-                            onValueChange(next)
+                            val next = ((liveValue + delta).coerceIn(minValue, maxValue) * 10f).roundToInt() / 10f
+                            liveValue = next
+                            latestOnValueChange(next)
                         },
                 ) {
                     Box(
-                        modifier = Modifier.padding(horizontal = 14.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(label, color = Color(0xFFD0D4DC), fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -425,28 +489,68 @@ fun HevyWeightRulerPicker(
             }
         }
     }
+
+    if (showDirectInputDialog) {
+        val parsed = directInputText.toFloatOrNull()
+        val isValid = parsed != null && parsed in minValue..maxValue
+        AlertDialog(
+            onDismissRequest = { showDirectInputDialog = false },
+            title = { Text("Enter Weight ($unitLabel)") },
+            text = {
+                OutlinedTextField(
+                    value = directInputText,
+                    onValueChange = { raw ->
+                        if (raw.length <= 6 && raw.all { it.isDigit() || it == '.' }) {
+                            directInputText = raw
+                        }
+                    },
+                    singleLine = true,
+                    label = { Text("${minValue.toInt()}–${maxValue.toInt()} $unitLabel") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    isError = directInputText.isNotEmpty() && !isValid,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = isValid,
+                    onClick = {
+                        if (parsed != null) {
+                            val snapped = (parsed.coerceIn(minValue, maxValue) * 10f).roundToInt() / 10f
+                            liveValue = snapped
+                            latestOnValueChange(snapped)
+                        }
+                        showDirectInputDialog = false
+                    },
+                ) {
+                    Text("Set")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDirectInputDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 }
 
-/** Clipboard + shield checkmark artwork for "Your Progress & Data" (recording 00:22) */
+/** Clipboard + shield checkmark artwork for "Your Progress & Data" */
 @Composable
 fun HevyProgressClipboardIcon(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.size(86.dp)) {
         val u = size.minDimension / 100f
-        // White clipboard sheet
         drawRoundRect(
             color = Color(0xFFF2F4F8),
             topLeft = Offset(20f * u, 16f * u),
             size = Size(54f * u, 68f * u),
             cornerRadius = CornerRadius(8f * u, 8f * u),
         )
-        // Blue clip header
         drawRoundRect(
             color = HevyBlue,
             topLeft = Offset(34f * u, 10f * u),
             size = Size(26f * u, 11f * u),
             cornerRadius = CornerRadius(4f * u, 4f * u),
         )
-        // Checklist lines
         for (i in 0..3) {
             val y = (34f + i * 11f) * u
             drawLine(
@@ -457,7 +561,6 @@ fun HevyProgressClipboardIcon(modifier: Modifier = Modifier) {
                 cap = StrokeCap.Round,
             )
         }
-        // Shield badge on bottom-right
         val shield = Path().apply {
             moveTo(74f * u, 54f * u)
             lineTo(88f * u, 60f * u)
@@ -469,7 +572,6 @@ fun HevyProgressClipboardIcon(modifier: Modifier = Modifier) {
         }
         drawPath(shield, color = Color(0xFF3E434D))
         drawPath(shield, color = Color(0xFF6B707B), style = Stroke(width = 2.2f * u))
-        // White checkmark inside shield
         val check = Path().apply {
             moveTo(68f * u, 70f * u)
             lineTo(73f * u, 75f * u)
@@ -483,12 +585,11 @@ fun HevyProgressClipboardIcon(modifier: Modifier = Modifier) {
     }
 }
 
-/** Health Connect interlocking blue heart-capsule logo (recording 00:31) */
+/** Health Connect interlocking blue heart-capsule logo */
 @Composable
 fun HealthConnectBadgeCanvas(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.size(76.dp)) {
         val u = size.minDimension / 100f
-        // Left navy-blue tilted capsule
         rotate(degrees = -45f, pivot = Offset(40f * u, 54f * u)) {
             drawRoundRect(
                 color = Color(0xFF1A4B9C),
@@ -497,7 +598,6 @@ fun HealthConnectBadgeCanvas(modifier: Modifier = Modifier) {
                 cornerRadius = CornerRadius(17f * u, 17f * u),
             )
         }
-        // Right sky-blue tilted capsule
         rotate(degrees = 45f, pivot = Offset(60f * u, 54f * u)) {
             drawRoundRect(
                 color = Color(0xFF42A5F5),
@@ -506,7 +606,6 @@ fun HealthConnectBadgeCanvas(modifier: Modifier = Modifier) {
                 cornerRadius = CornerRadius(17f * u, 17f * u),
             )
         }
-        // Center dark heart cutout dot
         drawCircle(color = Color.Black, radius = 9f * u, center = Offset(50f * u, 58f * u))
     }
 }

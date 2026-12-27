@@ -115,9 +115,7 @@ private enum class OnboardingStep {
     GOAL,
     EXPERIENCE,
     GUIDED,
-    EMAIL_OPT_IN,
     FIND_FRIENDS,
-    HOW_HEARD,
     WELCOME_TOUR,
 }
 
@@ -155,7 +153,6 @@ fun OnboardingWizardScreen(
     var topGoal by remember { mutableStateOf("") }
     var experience by remember { mutableStateOf("") }
     var wantsGuided by remember { mutableStateOf<Boolean?>(null) }
-    var referralSource by remember { mutableStateOf("") }
 
     fun finishAll() {
         val computedHeightCm = if (heightInCmMode) {
@@ -326,24 +323,11 @@ fun OnboardingWizardScreen(
                     wantsGuided = wantsGuided,
                     onSelect = { wantsGuided = it },
                     onBack = { goBack() },
-                    onSkip = { step = OnboardingStep.EMAIL_OPT_IN },
-                    onContinue = { step = OnboardingStep.EMAIL_OPT_IN },
-                )
-
-                OnboardingStep.EMAIL_OPT_IN -> StepEmailOptIn(
-                    onAccept = { step = OnboardingStep.FIND_FRIENDS },
-                    onDecline = { step = OnboardingStep.FIND_FRIENDS },
+                    onSkip = { step = OnboardingStep.FIND_FRIENDS },
+                    onContinue = { step = OnboardingStep.FIND_FRIENDS },
                 )
 
                 OnboardingStep.FIND_FRIENDS -> StepFindFriends(
-                    onSyncContacts = { step = OnboardingStep.HOW_HEARD },
-                    onDecline = { step = OnboardingStep.HOW_HEARD },
-                )
-
-                OnboardingStep.HOW_HEARD -> StepHowHeard(
-                    selectedSource = referralSource,
-                    onSelectSource = { referralSource = it },
-                    onSkip = { step = OnboardingStep.WELCOME_TOUR },
                     onContinue = { step = OnboardingStep.WELCOME_TOUR },
                 )
 

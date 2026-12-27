@@ -163,7 +163,6 @@ fun HevyExerciseMotionPlayer(
     }
 
     var isPlaying by remember { mutableStateOf(true) }
-    var frozenPhase by remember { mutableFloatStateOf(0.35f) }
     var gifAnimatable by remember(mediaEntry?.gifUrl) { mutableStateOf<Animatable?>(null) }
     var gifFailed by remember(mediaEntry?.gifUrl) { mutableStateOf(false) }
 
@@ -172,66 +171,15 @@ fun HevyExerciseMotionPlayer(
         if (isPlaying) anim.start() else anim.stop()
     }
 
-    val transition = rememberInfiniteTransition(label = "exercise_motion")
-    val animatedPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1650, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "rep_phase",
-    )
-
-    val phase = if (isPlaying) {
-        frozenPhase = animatedPhase
-        animatedPhase
-    } else {
-        frozenPhase
-    }
-
     val template = remember(exerciseName, muscleGroup, equipment) {
         resolveMotionTemplate(exerciseName, muscleGroup, equipment)
     }
 
-    val fallbackCanvas: @Composable () -> Unit = {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 14.dp),
-        ) {
-            when (template) {
-                MotionTemplate.WARM_UP_ARMS -> drawWarmUpMotion(phase)
-                MotionTemplate.BENCH_PRESS -> drawBenchPressMotion(phase, incline = false, dumbbell = equipment.equals("Dumbbell", true))
-                MotionTemplate.INCLINE_PRESS -> drawBenchPressMotion(phase, incline = true, dumbbell = equipment.equals("Dumbbell", true))
-                MotionTemplate.SHOULDER_PRESS -> drawShoulderPressMotion(phase)
-                MotionTemplate.CABLE_FLY -> drawCableFlyMotion(phase)
-                MotionTemplate.LATERAL_RAISE -> drawLateralRaiseMotion(phase)
-                MotionTemplate.SQUAT -> drawSquatMotion(phase)
-                MotionTemplate.DEADLIFT -> drawDeadliftMotion(phase)
-                MotionTemplate.LAT_PULLDOWN -> drawLatPulldownMotion(phase)
-                MotionTemplate.ROW -> drawRowMotion(phase)
-                MotionTemplate.BICEP_CURL -> drawBicepCurlMotion(phase)
-                MotionTemplate.TRICEP_PUSHDOWN -> drawTricepPushdownMotion(phase)
-                MotionTemplate.LEG_EXTENSION -> drawLegMachineMotion(phase, isCurl = false)
-                MotionTemplate.LEG_CURL -> drawLegMachineMotion(phase, isCurl = true)
-                MotionTemplate.CALF_RAISE -> drawCalfRaiseMotion(phase)
-                MotionTemplate.CORE_CRUNCH -> drawCoreCrunchMotion(phase)
-            }
-        }
-    }
-
     val imageLoader = remember(context) { IronLogImageLoader.get(context) }
-    val activeMediaUrl = remember(mediaEntry, gifFailed, isPlaying) {
+    val activeMediaUrl = remember(mediaEntry, gifFailed) {
         when {
             mediaEntry == null -> null
-            !gifFailed && mediaEntry.gifUrl.isNotBlank() -> {
-                if (!isPlaying && gifAnimatable == null && mediaEntry.imageUrl.isNotBlank()) {
-                    mediaEntry.imageUrl
-                } else {
-                    mediaEntry.gifUrl
-                }
-            }
+            !gifFailed && mediaEntry.gifUrl.isNotBlank() -> mediaEntry.gifUrl
             mediaEntry.imageUrl.isNotBlank() -> mediaEntry.imageUrl
             else -> null
         }
@@ -244,44 +192,59 @@ fun HevyExerciseMotionPlayer(
             .background(StageBg),
     ) {
         if (activeMediaUrl != null) {
-            SubcomposeAsyncImage(
-                model = remember(activeMediaUrl, context) {
+            androidx.compose.runtime.key(activeMediaUrl) {
+                val request = remember(activeMediaUrl, context) {
                     ImageRequest.Builder(context)
                         .data(activeMediaUrl)
                         .repeatCount(-1)
-                        .crossfade(true)
+                        .crossfade(false)
                         .build()
-                },
-                imageLoader = imageLoader,
-                contentDescription = "$exerciseName demonstration",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                onSuccess = { state ->
-                    val anim = state.result.drawable as? Animatable
-                    if (activeMediaUrl == mediaEntry?.gifUrl && anim != null) {
-                        gifAnimatable = anim
-                        if (isPlaying) anim.start() else anim.stop()
-                    }
-                },
-                onError = {
-                    if (activeMediaUrl == mediaEntry?.gifUrl && !gifFailed) {
-                        gifFailed = true
-                    }
-                },
-                loading = {
-                    fallbackCanvas()
-                },
-                error = {
-                    fallbackCanvas()
-                },
-            )
+                }
+                SubcomposeAsyncImage(
+                    model = request,
+                    imageLoader = imageLoader,
+                    contentDescription = "$exerciseName demonstration",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    onSuccess = { state ->
+                        val anim = state.result.drawable as? Animatable
+                        if (activeMediaUrl == mediaEntry?.gifUrl && anim != null) {
+                            gifAnimatable = anim
+                            if (isPlaying) anim.start() else anim.stop()
+                        }
+                    },
+                    onError = {
+                        if (activeMediaUrl == mediaEntry?.gifUrl && !gifFailed) {
+                            gifFailed = true
+                        }
+                    },
+                    loading = {
+                        LocalExerciseCanvasDemo(
+                            template = template,
+                            equipment = equipment,
+                            isPlaying = isPlaying,
+                        )
+                    },
+                    error = {
+                        LocalExerciseCanvasDemo(
+                            template = template,
+                            equipment = equipment,
+                            isPlaying = isPlaying,
+                        )
+                    },
+                )
+            }
         } else {
-            fallbackCanvas()
+            LocalExerciseCanvasDemo(
+                template = template,
+                equipment = equipment,
+                isPlaying = isPlaying,
+            )
         }
 
-        // Top-right translucent circular Pause / Play button (exact Hevy placement)
+        // Top-right translucent circular Pause / Play button
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -307,6 +270,60 @@ fun HevyExerciseMotionPlayer(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * Isolated built-in biomechanical Canvas animation so its 60fps ticker NEVER triggers
+ * recompositions while a remote GitHub GIF demonstration is playing.
+ */
+@Composable
+private fun LocalExerciseCanvasDemo(
+    template: MotionTemplate,
+    equipment: String,
+    isPlaying: Boolean,
+) {
+    var frozenPhase by remember { mutableFloatStateOf(0.35f) }
+    val transition = rememberInfiniteTransition(label = "exercise_motion")
+    val animatedPhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "rep_phase",
+    )
+    val phase = if (isPlaying) {
+        frozenPhase = animatedPhase
+        animatedPhase
+    } else {
+        frozenPhase
+    }
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+    ) {
+        when (template) {
+            MotionTemplate.WARM_UP_ARMS -> drawWarmUpMotion(phase)
+            MotionTemplate.BENCH_PRESS -> drawBenchPressMotion(phase, incline = false, dumbbell = equipment.equals("Dumbbell", true))
+            MotionTemplate.INCLINE_PRESS -> drawBenchPressMotion(phase, incline = true, dumbbell = equipment.equals("Dumbbell", true))
+            MotionTemplate.SHOULDER_PRESS -> drawShoulderPressMotion(phase)
+            MotionTemplate.CABLE_FLY -> drawCableFlyMotion(phase)
+            MotionTemplate.LATERAL_RAISE -> drawLateralRaiseMotion(phase)
+            MotionTemplate.SQUAT -> drawSquatMotion(phase)
+            MotionTemplate.DEADLIFT -> drawDeadliftMotion(phase)
+            MotionTemplate.LAT_PULLDOWN -> drawLatPulldownMotion(phase)
+            MotionTemplate.ROW -> drawRowMotion(phase)
+            MotionTemplate.BICEP_CURL -> drawBicepCurlMotion(phase)
+            MotionTemplate.TRICEP_PUSHDOWN -> drawTricepPushdownMotion(phase)
+            MotionTemplate.LEG_EXTENSION -> drawLegMachineMotion(phase, isCurl = false)
+            MotionTemplate.LEG_CURL -> drawLegMachineMotion(phase, isCurl = true)
+            MotionTemplate.CALF_RAISE -> drawCalfRaiseMotion(phase)
+            MotionTemplate.CORE_CRUNCH -> drawCoreCrunchMotion(phase)
         }
     }
 }
